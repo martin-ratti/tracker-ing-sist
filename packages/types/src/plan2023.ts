@@ -16,9 +16,9 @@ export const MATERIAS_TRONCALES: Materia[] = [
   { id: 10, nombre: "Física II", nombreCompleto: "Física II", nivel: 2, horas: 5, reqRegular: [1, 3], reqAprobada: [] },
   { id: 11, nombre: "Ing. y Sociedad", nombreCompleto: "Ingeniería y Sociedad", nivel: 2, horas: 2, reqRegular: [], reqAprobada: [] },
   { id: 12, nombre: "Inglés II", nombreCompleto: "Inglés II", nivel: 2, horas: 2, reqRegular: [4], reqAprobada: [] },
-  { id: 13, nombre: "Sintaxis", nombreCompleto: "Sintaxis y Semántica de los Lenguajes", nivel: 2, horas: 4, esCuatrimestral: true, reqRegular: [5, 6], reqAprobada: [] },
-  { id: 14, nombre: "Paradigmas", nombreCompleto: "Paradigmas de Programación", nivel: 2, horas: 4, esCuatrimestral: true, reqRegular: [5, 6], reqAprobada: [] },
-  { id: 15, nombre: "S.O.", nombreCompleto: "Sistemas Operativos", nivel: 2, horas: 4, esCuatrimestral: true, reqRegular: [7], reqAprobada: [] },
+  { id: 13, nombre: "Sintaxis", nombreCompleto: "Sintaxis y Semántica de los Lenguajes", nivel: 2, horas: 4, esCuatrimestral: true, cuatrimestre: "1°C", reqRegular: [5, 6], reqAprobada: [] },
+  { id: 14, nombre: "Paradigmas", nombreCompleto: "Paradigmas de Programación", nivel: 2, horas: 4, esCuatrimestral: true, cuatrimestre: "2°C", reqRegular: [5, 6], reqAprobada: [] },
+  { id: 15, nombre: "S.O.", nombreCompleto: "Sistemas Operativos", nivel: 2, horas: 4, esCuatrimestral: true, cuatrimestre: "2°C", reqRegular: [7], reqAprobada: [] },
   { id: 16, nombre: "ADESI", nombreCompleto: "Análisis de Sistemas de Información", nivel: 2, horas: 6, esIntegradora: true, reqRegular: [6, 8], reqAprobada: [] },
 
   // 3ER NIVEL
@@ -33,19 +33,19 @@ export const MATERIAS_TRONCALES: Materia[] = [
 
   // 4TO NIVEL
   { id: 24, nombre: "Legislación", nombreCompleto: "Legislación", nivel: 4, horas: 2, reqRegular: [11], reqAprobada: [] },
-  { id: 25, nombre: "Ing. Calidad", nombreCompleto: "Ingeniería y Calidad de Software", nivel: 4, horas: 3, reqRegular: [19, 20, 23], reqAprobada: [13, 14] },
+  { id: 25, nombre: "Ing. Calidad", nombreCompleto: "Ingeniería y Calidad de Software", nivel: 4, horas: 3, esCuatrimestral: true, cuatrimestre: "2°C", reqRegular: [19, 20, 23], reqAprobada: [13, 14] },
   { id: 26, nombre: "Redes", nombreCompleto: "Redes de Datos", nivel: 4, horas: 4, reqRegular: [15, 21], reqAprobada: [] },
   { id: 27, nombre: "Inv. Operativa", nombreCompleto: "Investigación Operativa", nivel: 4, horas: 4, reqRegular: [17, 22], reqAprobada: [] },
   { id: 28, nombre: "Simulación", nombreCompleto: "Simulación", nivel: 4, horas: 3, reqRegular: [17], reqAprobada: [9] },
-  { id: 29, nombre: "Automatización", nombreCompleto: "Tecnologías para la Automatización", nivel: 4, horas: 3, reqRegular: [10, 22], reqAprobada: [9] },
+  { id: 29, nombre: "Automatización", nombreCompleto: "Tecnologías para la Automatización", nivel: 4, horas: 3, esCuatrimestral: true, cuatrimestre: "1°C", reqRegular: [10, 22], reqAprobada: [9] },
   { id: 30, nombre: "ASI", nombreCompleto: "Administración de Sistemas de Información", nivel: 4, horas: 6, esIntegradora: true, reqRegular: [18, 23], reqAprobada: [16] },
 
   // 5TO NIVEL
   { id: 31, nombre: "IA", nombreCompleto: "Inteligencia Artificial", nivel: 5, horas: 3, reqRegular: [28], reqAprobada: [17, 22] },
-  { id: 32, nombre: "Ciencia de Datos", nombreCompleto: "Ciencia de Datos", nivel: 5, horas: 3, reqRegular: [28], reqAprobada: [17, 19] },
+  { id: 32, nombre: "Ciencia de Datos", nombreCompleto: "Ciencia de Datos", nivel: 5, horas: 3, esCuatrimestral: true, cuatrimestre: "1°C", reqRegular: [28], reqAprobada: [17, 19] },
   { id: 33, nombre: "Sist. Gestión", nombreCompleto: "Sistemas de Gestión", nivel: 5, horas: 4, reqRegular: [18, 27], reqAprobada: [23] },
-  { id: 34, nombre: "Gestión Gerencial", nombreCompleto: "Gestión Gerencial", nivel: 5, horas: 3, reqRegular: [24, 30], reqAprobada: [18] },
-  { id: 35, nombre: "Seguridad", nombreCompleto: "Seguridad en los Sistemas de Información", nivel: 5, horas: 3, reqRegular: [26, 30], reqAprobada: [20, 21] },
+  { id: 34, nombre: "Gestión Gerencial", nombreCompleto: "Gestión Gerencial", nivel: 5, horas: 3, esCuatrimestral: true, cuatrimestre: "1°C", reqRegular: [24, 30], reqAprobada: [18] },
+  { id: 35, nombre: "Seguridad", nombreCompleto: "Seguridad en los Sistemas de Información", nivel: 5, horas: 3, esCuatrimestral: true, cuatrimestre: "2°C", reqRegular: [26, 30], reqAprobada: [20, 21] },
   {
     id: 36,
     nombre: "Proyecto Final",
@@ -78,7 +78,7 @@ export const MATERIAS_ELECTIVAS: Electiva[] = [
   // Nivel 4
   { id: 212, nombre: "Infraestructura Tecnológica", nivel: 4, horas: 4, tipo: "Cuatrimestral", cuatrimestre: "2°C", reqRegular: [16], reqAprobada: [15] },
   { id: 213, nombre: "Soporte a la Gestión de Datos con Programación Visual", nivel: 4, horas: 4, tipo: "Anual", cuatrimestre: "Anual", reqRegular: [19], reqAprobada: [13, 14] },
-  { id: 214, nombre: "Metodología de la Investigación", nivel: 4, horas: 4, tipo: "Cuatrimestral", cuatrimestre: "1°C", reqRegular: [17], reqAprobada: [17] },
+  { id: 214, nombre: "Metodología de la Investigación", nivel: 4, horas: 4, tipo: "Cuatrimestral", cuatrimestre: "1°C", reqRegular: [], reqAprobada: [17] },
   { id: 215, nombre: "Metodologías Ágiles en el Desarrollo de Software", nivel: 4, horas: 3, tipo: "Cuatrimestral", cuatrimestre: "1°C / 2°C", reqRegular: [], reqAprobada: [14, 16] },
 
   // Nivel 5

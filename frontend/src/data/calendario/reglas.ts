@@ -30,6 +30,7 @@ export const DIAS_MESA_POR_MATERIA: Record<number, DiaSemana> = {
   8: 'Martes',    // Sistemas y Procesos de Negocio
 
   // --- NIVEL 2 ---
+  9: 'Jueves',    // Análisis Matemático II
   10: 'Miércoles', // Física II
   11: 'Lunes',     // Ingeniería y Sociedad
   12: 'Miércoles', // Inglés II
@@ -136,9 +137,11 @@ export function getFechaExactaMesa(
     }
 
     // Si no hay un día específico para este día de la semana (ej. llamado de 3 días)
+    const fallbackFecha = turno.diasEspecificos[0] || turno.fechaInicio;
+    const fallbackDay = new Date(fallbackFecha + 'T00:00:00').getDay();
     return {
-      fechaExactaStr: turno.diasEspecificos[0] || turno.fechaInicio,
-      diaNombre: diaAsignado
+      fechaExactaStr: fallbackFecha,
+      diaNombre: diasSemanaMap[fallbackDay] || diaAsignado
     };
   }
 

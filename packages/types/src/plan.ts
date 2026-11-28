@@ -8,6 +8,7 @@ export interface Materia {
   horas: number;
   esIntegradora?: boolean;
   esCuatrimestral?: boolean;
+  cuatrimestre?: '1°C' | '2°C';
   esAdusiSolo?: boolean;
   reqRegular: number[];
   reqAprobada: number[] | 'TODAS';

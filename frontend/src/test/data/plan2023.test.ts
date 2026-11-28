@@ -124,4 +124,29 @@ describe('Plan 2023 - Estructura de Datos y Correlatividades', () => {
       expect(m.reqRendirAprobada).toBeUndefined();
     });
   });
+
+  it('debe identificar exactamente las 8 materias troncales cuatrimestrales con su cuatrimestre (1°C / 2°C)', () => {
+    const esperadas: Record<number, '1°C' | '2°C'> = {
+      13: '1°C', // Sintaxis
+      14: '2°C', // Paradigmas
+      15: '2°C', // S.O.
+      25: '2°C', // Ingeniería y Calidad
+      29: '1°C', // Tecnologías para la Automatización
+      32: '1°C', // Ciencia de Datos
+      34: '1°C', // Gestión Gerencial
+      35: '2°C', // Seguridad en los Sistemas de Información
+    };
+
+    const cuatrimestrales = MATERIAS_TRONCALES.filter((m) => m.esCuatrimestral);
+    expect(cuatrimestrales).toHaveLength(Object.keys(esperadas).length);
+
+    cuatrimestrales.forEach((m) => {
+      expect(esperadas[m.id], `Materia ${m.id} (${m.nombre}) no debería estar marcada como cuatrimestral`).toBeDefined();
+      expect(m.cuatrimestre).toBe(esperadas[m.id]);
+    });
+
+    MATERIAS_TRONCALES.filter((m) => !m.esCuatrimestral).forEach((m) => {
+      expect(m.cuatrimestre).toBeUndefined();
+    });
+  });
 });

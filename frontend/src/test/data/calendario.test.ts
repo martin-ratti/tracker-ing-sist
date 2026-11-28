@@ -101,11 +101,31 @@ describe('Calendario Académico y Mesas de Examen', () => {
       }
     });
 
-    it('getFechaExactaMesa debe resolver turnos con diasEspecificos', () => {
-      const turnoConDias = TURNOS_EXAMEN.find((t) => t.diasEspecificos && t.diasEspecificos.length > 0);
-      if (turnoConDias) {
-        const mesa = getFechaExactaMesa(1, turnoConDias);
+    it('debe tener asignado Jueves a Análisis Matemático II (id 9)', () => {
+      expect(DIAS_MESA_POR_MATERIA[9]).toBe('Jueves');
+      const turnoRegular = TURNOS_EXAMEN.find((t) => !t.diasEspecificos);
+      if (turnoRegular) {
+        const mesa = getFechaExactaMesa(9, turnoRegular);
         expect(mesa).not.toBeNull();
+        expect(mesa?.diaNombre).toBe('Jueves');
+      }
+    });
+
+    it('getFechaExactaMesa debe resolver turnos con diasEspecificos con diaNombre coherente con fechaExactaStr', () => {
+      const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+      const turnosConDias = TURNOS_EXAMEN.filter((t) => t.diasEspecificos && t.diasEspecificos.length > 0);
+      expect(turnosConDias.length).toBeGreaterThan(0);
+
+      for (const turno of turnosConDias) {
+        for (const materiaId of [1, 9, 10]) {
+          const mesa = getFechaExactaMesa(materiaId, turno);
+          expect(mesa).not.toBeNull();
+          if (mesa) {
+            const [y, m, d] = mesa.fechaExactaStr.split('-').map(Number);
+            const weekday = DIAS[new Date(y, m - 1, d).getDay()];
+            expect(mesa.diaNombre).toBe(weekday);
+          }
+        }
       }
     });
 
