@@ -7,9 +7,11 @@ import {
   Download, 
   FileText, 
   User, 
-  Sparkles
+  Sparkles,
+  BookOpen,
+  GraduationCap
 } from 'lucide-react';
-import { formatPromedio } from '../../utils/formatters';
+import { formatPromedio, formatFechaLocal } from '../../utils/formatters';
 
 export const PrintableReportModal: React.FC = () => {
   const { 
@@ -22,7 +24,8 @@ export const PrintableReportModal: React.FC = () => {
     notas, 
     ppsHoras, 
     stats,
-    metasExamen
+    metasExamen,
+    metasGlobalizador
   } = useTracker();
 
   const [isDownloading, setIsDownloading] = React.useState(false);
@@ -43,7 +46,8 @@ export const PrintableReportModal: React.FC = () => {
         notas,
         ppsHoras,
         stats,
-        metasExamen
+        metasExamen,
+        metasGlobalizador
       });
     } catch (err) {
       console.error('Error al generar la ficha curricular en PDF:', err);
@@ -62,7 +66,11 @@ export const PrintableReportModal: React.FC = () => {
 
   const niveles = [1, 2, 3, 4, 5];
   const electivasAprobadas = MATERIAS_ELECTIVAS.filter(e => estadosElectivas[e.id] === 'aprobada');
-  const metasArray = Object.values(metasExamen);
+  const metasArray = Object.values(metasExamen).filter(m => estados[m.materiaId] !== 'aprobada');
+  const metasGlobArray = Object.values(metasGlobalizador).filter(
+    mg => (estados[mg.materiaId] || 'pendiente') === 'pendiente'
+  );
+  const seminarioAdusiEstado = estados[99] || 'pendiente';
 
   return (
     <dialog
@@ -261,7 +269,7 @@ export const PrintableReportModal: React.FC = () => {
                               <td className="py-1 px-2 text-slate-400 dark:text-slate-500 font-bold">#{String(m.id).padStart(2, '0')}</td>
                               <td className="py-1 px-2 font-semibold text-(--text-body) print:text-black">{m.nombreCompleto}</td>
                               <td className="py-1 px-2 text-center text-slate-500 dark:text-slate-400 print:text-neutral-700 text-[10px]">
-                                {m.esCuatrimestral ? 'Cuatrim.' : 'Anual'}
+                                {m.esCuatrimestral ? (m.cuatrimestre ? `Cuatrim. (${m.cuatrimestre})` : 'Cuatrim.') : 'Anual'}
                               </td>
                               <td className="py-1 px-2 text-center text-slate-500 dark:text-slate-400 print:text-neutral-700 whitespace-nowrap">{m.horas} hs</td>
                               <td className="py-1 px-2 text-center text-[10px]">{estadoBadge}</td>
@@ -299,6 +307,39 @@ export const PrintableReportModal: React.FC = () => {
             </div>
           )}
 
+          {/* Estado de Titulación (ADUSI e Ingeniería) */}
+          <div className="space-y-2 pt-3 border-t border-(--border-color) print:border-neutral-300 print:break-inside-avoid">
+            <h3 className="font-syne font-bold text-xs text-indigo-600 dark:text-indigo-400 print:text-black uppercase flex items-center gap-1.5">
+              <GraduationCap className="w-3.5 h-3.5" />
+              <span>Estado de Titulación (ADUSI e Ingeniería)</span>
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono text-xs">
+              <div className="p-2.5 rounded bg-(--bg-surface) print:bg-neutral-50 border border-(--border-color) print:border-neutral-300 space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-(--text-body) print:text-black">Título Intermedio ADUSI</span>
+                  <span className="font-bold text-(--color-primary) print:text-black">
+                    {stats.adusiCumplido ? 'Cumplido' : `${stats.adusiProgreso}%`}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 print:text-neutral-700">
+                  Seminario Integrador (#99):{' '}
+                  <strong className="uppercase text-(--text-body) print:text-black">{seminarioAdusiEstado}</strong> · Electivas: {stats.horasElectivasAprobadas}/4 hs
+                </div>
+              </div>
+              <div className="p-2.5 rounded bg-(--bg-surface) print:bg-neutral-50 border border-(--border-color) print:border-neutral-300 space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-(--text-body) print:text-black">Ing. en Sistemas de Info.</span>
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400 print:text-black">
+                    {stats.ingenieroCumplido ? 'Cumplido' : `${stats.ingenieroProgreso}%`}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 print:text-neutral-700">
+                  Troncales: {stats.aprobadasCount}/{stats.totalTroncales} · Electivas: {stats.horasElectivasAprobadas}/20 hs · PPS: {ppsHoras}/200 hs
+                </div>
+              </div>
+            </div>
+          </div>
+
           {/* Próximos Finales Planificados (Metas) */}
           {metasArray.length > 0 && (
             <div className="space-y-2 pt-3 border-t border-(--border-color) print:border-neutral-300 print:break-inside-avoid">
@@ -317,6 +358,31 @@ export const PrintableReportModal: React.FC = () => {
                     </div>
                     <div className="text-[11px] text-(--color-primary) print:text-neutral-700 mt-1">
                       {meta.turnoNombre} {meta.fechaEstimada ? `(${meta.fechaEstimada})` : ''}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Metas de Globalizador Agendadas */}
+          {metasGlobArray.length > 0 && (
+            <div className="space-y-2 pt-3 border-t border-(--border-color) print:border-neutral-300 print:break-inside-avoid">
+              <h3 className="font-syne font-bold text-xs text-(--color-cursable) print:text-black uppercase flex items-center gap-1.5">
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>Metas de Globalizador Agendadas</span>
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono text-xs">
+                {metasGlobArray.map(mg => (
+                  <div
+                    key={mg.materiaId}
+                    className="p-2.5 rounded bg-(--bg-surface) print:bg-neutral-50 border border-(--color-cursable-border) print:border-neutral-300 flex flex-col justify-between"
+                  >
+                    <div className="font-bold text-(--text-body) print:text-black">
+                      {MATERIAS_MAP[mg.materiaId]?.nombreCompleto}
+                    </div>
+                    <div className="text-[11px] text-(--color-cursable) print:text-neutral-700 mt-1">
+                      Globalizador · {formatFechaLocal(mg.fecha)}
                     </div>
                   </div>
                 ))}

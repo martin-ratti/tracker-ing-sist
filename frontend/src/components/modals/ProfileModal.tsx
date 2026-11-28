@@ -1,15 +1,16 @@
 import React, { useState, useRef } from 'react';
 import { useTracker } from '../../context/TrackerContext';
+import { useOptionalAuth } from '../../context/AuthContext';
 import { Modal } from '../ui/Modal';
 import { User, Check, GraduationCap, Download, Upload, Database, Heart, Copy, FileDown, RefreshCw, Cloud, CloudOff } from 'lucide-react';
 import { DONATION_CONFIG } from '../../data/donations';
 
 export const ProfileModal: React.FC = () => {
-  const { 
-    profileModalOpen, 
-    setProfileModalOpen, 
-    perfil, 
-    setPerfil, 
+  const {
+    profileModalOpen,
+    setProfileModalOpen,
+    perfil,
+    setPerfil,
     showToast,
     exportBackupJson,
     importBackupJson,
@@ -19,9 +20,12 @@ export const ProfileModal: React.FC = () => {
     ppsHoras,
     stats,
     metasExamen,
+    metasGlobalizador,
     syncStatus,
     syncNowFromCloud
   } = useTracker();
+  const authCtx = useOptionalAuth();
+  const isAuthenticated = Boolean(authCtx?.user);
   const [nombre, setNombre] = useState(perfil.nombre || '');
   const [legajo, setLegajo] = useState(perfil.legajo || '');
   const [copiedAlias, setCopiedAlias] = useState(false);
@@ -84,7 +88,8 @@ export const ProfileModal: React.FC = () => {
         notas,
         ppsHoras,
         stats,
-        metasExamen
+        metasExamen,
+        metasGlobalizador
       });
       showToast('📄 ¡Ficha Analítica PDF descargada con éxito!', 'success');
     } catch (err: unknown) {
@@ -99,20 +104,9 @@ export const ProfileModal: React.FC = () => {
 
     file.text()
       .then((content) => {
-        try {
-          const parsed = JSON.parse(content) as Record<string, unknown>;
-          const ok = importBackupJson(content);
-          if (ok) {
-            const aprCount = Object.values((parsed.estados as Record<string, string>) || {}).filter(val => val === 'aprobada').length;
-            const regCount = Object.values((parsed.estados as Record<string, string>) || {}).filter(val => val === 'regular').length;
-            const metaCount = Object.keys((parsed.metasExamen as Record<string, unknown>) || {}).length;
-            showToast(`✅ Restauradas con éxito: ${aprCount} aprobadas, ${regCount} regulares y ${metaCount} metas`, 'success');
-            setProfileModalOpen(false);
-          } else {
-            showToast('❌ El archivo seleccionado no tiene un formato válido', 'error');
-          }
-        } catch {
-          showToast('❌ Error al procesar el archivo JSON', 'error');
+        const ok = importBackupJson(content);
+        if (ok) {
+          setProfileModalOpen(false);
         }
       })
       .catch(() => {
@@ -209,7 +203,7 @@ export const ProfileModal: React.FC = () => {
             <div className="p-3 rounded-xl bg-(--bg-elevated) border border-(--border-color) flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="flex items-start sm:items-center gap-2.5 min-w-0">
                 <div className="p-1.5 rounded-lg bg-(--bg-surface) border border-(--border-color) shrink-0">
-                  {syncStatus === 'offline' ? (
+                  {!isAuthenticated || syncStatus === 'offline' ? (
                     <CloudOff className="w-4 h-4 text-slate-400" />
                   ) : (
                     <Cloud className={`w-4 h-4 ${syncStatus === 'saving' || isSyncingNow ? 'text-amber-400 animate-pulse' : 'text-emerald-500'}`} />
@@ -218,7 +212,9 @@ export const ProfileModal: React.FC = () => {
                 <div className="min-w-0">
                   <div className="font-syne font-bold text-xs text-(--text-body) flex items-center gap-1.5">
                     <span>
-                      {syncStatus === 'saving' || isSyncingNow
+                      {!isAuthenticated
+                        ? 'Modo Local — guardado en este dispositivo'
+                        : syncStatus === 'saving' || isSyncingNow
                         ? 'Guardando cambios...'
                         : syncStatus === 'offline'
                         ? 'Sin conexión — guardado en este dispositivo'
@@ -226,21 +222,37 @@ export const ProfileModal: React.FC = () => {
                     </span>
                   </div>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
-                    Envía tus cambios pendientes y actualiza el avance desde la nube.
+                    {!isAuthenticated
+                      ? 'Tus datos se guardan localmente. Iniciá sesión para sincronizar entre dispositivos.'
+                      : 'Envía tus cambios pendientes y actualiza el avance desde la nube.'}
                   </p>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={handleSyncNow}
-                disabled={isSyncingNow || syncStatus === 'offline'}
-                title="Envía cualquier cambio local pendiente a la nube y descarga la versión más reciente del servidor"
-                className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-(--bg-surface) hover:bg-(--bg-base) text-(--text-body) border border-(--border-color) font-semibold transition-all shadow-xs shrink-0 disabled:opacity-50 cursor-pointer"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 text-cyan-500 ${isSyncingNow ? 'animate-spin' : ''}`} />
-                <span>{isSyncingNow ? 'Sincronizando...' : 'Sincronizar ahora'}</span>
-              </button>
+              {isAuthenticated ? (
+                <button
+                  type="button"
+                  onClick={handleSyncNow}
+                  disabled={isSyncingNow || syncStatus === 'offline'}
+                  title="Envía cualquier cambio local pendiente a la nube y descarga la versión más reciente del servidor"
+                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-(--bg-surface) hover:bg-(--bg-base) text-(--text-body) border border-(--border-color) font-semibold transition-all shadow-xs shrink-0 disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 text-cyan-500 ${isSyncingNow ? 'animate-spin' : ''}`} />
+                  <span>{isSyncingNow ? 'Sincronizando...' : 'Sincronizar ahora'}</span>
+                </button>
+              ) : authCtx?.openAuthModal ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileModalOpen(false);
+                    authCtx.openAuthModal();
+                  }}
+                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-(--color-primary-bg) hover:opacity-90 text-(--color-primary) border border-(--color-primary-border) font-semibold transition-opacity shadow-xs shrink-0 cursor-pointer"
+                >
+                  <Cloud className="w-3.5 h-3.5" />
+                  <span>Conectar cuenta</span>
+                </button>
+              ) : null}
             </div>
 
             <div className="flex items-center gap-2 pt-1">

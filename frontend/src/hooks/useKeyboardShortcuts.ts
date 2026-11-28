@@ -3,11 +3,21 @@ import { useEffect } from 'react';
 export function useKeyboardShortcuts(shortcuts: Record<string, () => void>) {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
+      const target = e.target as HTMLElement | null;
+      const contentEditableAttr = target?.getAttribute?.('contenteditable');
+      const isEditable = Boolean(
+        target?.isContentEditable ||
+        contentEditableAttr === '' ||
+        contentEditableAttr === 'true' ||
+        contentEditableAttr === 'plaintext-only'
+      );
       if (
+        e.altKey ||
         target instanceof HTMLInputElement ||
         target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLSelectElement
+        target instanceof HTMLSelectElement ||
+        isEditable ||
+        Boolean(document.querySelector('dialog[open]'))
       ) {
         return;
       }

@@ -114,7 +114,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
               <span>Registro de Notas y Promedios</span>
             </h3>
             <p className="text-slate-500 dark:text-slate-400 leading-relaxed text-[11px]">
-              Con <strong>Click Derecho</strong> (o ícono ℹ️) podés asentar la nota de final, fecha, libro y folio. El tracker calcula en tiempo real tu promedio con aplazos y sin aplazos.
+              Con <strong>Click Derecho</strong> (o ícono ℹ️) podés asentar tu calificación final (1 a 10). El tracker calcula en tiempo real tu promedio general de materias aprobadas.
             </p>
           </div>
 
@@ -163,6 +163,10 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                 <kbd className="px-1 py-0.2 rounded bg-(--bg-surface) border border-(--border-color) font-bold text-(--text-body)">C</kbd>
               </div>
               <div className="p-1 rounded-lg bg-(--bg-elevated) border border-(--border-color) flex items-center justify-between px-2">
+                <span>Títulos</span>
+                <kbd className="px-1 py-0.2 rounded bg-(--bg-surface) border border-(--border-color) font-bold text-(--text-body)">T</kbd>
+              </div>
+              <div className="p-1 rounded-lg bg-(--bg-elevated) border border-(--border-color) flex items-center justify-between px-2">
                 <span>Ficha PDF</span>
                 <kbd className="px-1 py-0.2 rounded bg-(--bg-surface) border border-(--border-color) font-bold text-(--text-body)">R</kbd>
               </div>
@@ -173,6 +177,10 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
               <div className="p-1 rounded-lg bg-(--bg-elevated) border border-(--border-color) flex items-center justify-between px-2">
                 <span>Compartir</span>
                 <kbd className="px-1 py-0.2 rounded bg-(--bg-surface) border border-(--border-color) font-bold text-(--text-body)">S</kbd>
+              </div>
+              <div className="p-1 rounded-lg bg-(--bg-elevated) border border-(--border-color) flex items-center justify-between px-2">
+                <span>Cuenta</span>
+                <kbd className="px-1 py-0.2 rounded bg-(--bg-surface) border border-(--border-color) font-bold text-(--text-body)">A</kbd>
               </div>
               <div className="p-1 rounded-lg bg-(--bg-elevated) border border-(--border-color) flex items-center justify-between px-2">
                 <span>Ayuda</span>

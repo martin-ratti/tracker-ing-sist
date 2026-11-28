@@ -39,6 +39,7 @@ export const SubjectModal: React.FC = () => {
     metasGlobalizador,
     setMetaGlobalizador,
     removeMetaGlobalizador,
+    aprobarGlobalizador,
     setEstadoDirecto,
     setNotaMateria,
     showToast,
@@ -268,7 +269,7 @@ export const SubjectModal: React.FC = () => {
             )}
             {materia.esCuatrimestral && (
               <span className="px-2 py-0.5 rounded bg-blue-500/20 border border-blue-500/40 text-blue-700 dark:text-blue-300 font-medium">
-                Régimen Cuatrimestral
+                {materia.cuatrimestre ? `Cuatrimestral (${materia.cuatrimestre})` : 'Régimen Cuatrimestral'}
               </span>
             )}
             {materia.esAdusiSolo && (
@@ -474,12 +475,28 @@ export const SubjectModal: React.FC = () => {
                   );
                 })}
 
-                {materia.reqRendirAprobada === 'TODAS' && (
-                  <li className="flex items-center justify-between text-amber-700 dark:text-amber-300/90 pt-1 border-t border-(--border-color)">
-                    <span>Aprobar TODAS las demás materias</span>
-                    <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">Requerido</span>
-                  </li>
-                )}
+                {materia.reqRendirAprobada === 'TODAS' && (() => {
+                  const restantes = MATERIAS_TRONCALES.filter(
+                    x => x.id !== materia.id && !x.esAdusiSolo
+                  );
+                  const faltantesCount = restantes.filter(x => (estados[x.id] || 'pendiente') !== 'aprobada').length;
+                  return (
+                    <li className="flex items-center justify-between pt-1 border-t border-(--border-color)">
+                      <span className={faltantesCount === 0 ? 'text-(--text-body)' : 'text-amber-700 dark:text-amber-300/90'}>
+                        Aprobar TODAS las demás materias ({restantes.length - faltantesCount}/{restantes.length})
+                      </span>
+                      {faltantesCount === 0 ? (
+                        <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1 text-[11px] font-semibold">
+                          <CheckCircle2 className="w-3.5 h-3.5" /> OK
+                        </span>
+                      ) : (
+                        <span className="text-rose-600 dark:text-rose-400/80 flex items-center gap-1 text-[11px] font-semibold">
+                          <XCircle className="w-3.5 h-3.5" /> Faltan {faltantesCount}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })()}
               </ul>
             </div>
           </div>
@@ -626,11 +643,7 @@ export const SubjectModal: React.FC = () => {
                   <div className="pt-2 border-t border-(--border-color) flex items-center justify-between">
                     <button
                       type="button"
-                      onClick={() => {
-                        setEstadoDirecto(materia.id, 'regular');
-                        removeMetaGlobalizador(materia.id);
-                        showToast(`🎉 ¡Felicitaciones! "${materia.nombre}" pasada a Regular`, 'success');
-                      }}
+                      onClick={() => aprobarGlobalizador(materia.id)}
                       className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />

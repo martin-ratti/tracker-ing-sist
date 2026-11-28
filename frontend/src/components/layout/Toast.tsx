@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useTracker } from '../../context/TrackerContext';
-import type { ToastItem } from '../../context/TrackerContext';
+import { useUI, type ToastItem } from '../../context/UIContext';
 import { X } from 'lucide-react';
 
 const VARIANT_STYLES: Record<ToastItem['variant'], { border: string; dot: string; bg: string }> = {
@@ -26,7 +25,11 @@ const VARIANT_STYLES: Record<ToastItem['variant'], { border: string; dot: string
   }
 };
 
-const SingleToast: React.FC<{ toast: ToastItem; onDismiss: (id: string) => void }> = ({ toast, onDismiss }) => {
+const SingleToast: React.FC<{
+  toast: ToastItem;
+  onDismiss: (id: string) => void;
+  popoverId: string;
+}> = ({ toast, onDismiss, popoverId }) => {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [paused, setPaused] = useState(false);
 
@@ -61,7 +64,7 @@ const SingleToast: React.FC<{ toast: ToastItem; onDismiss: (id: string) => void 
           onDismiss(toast.id);
         }
       }}
-      className={`relative w-full sm:w-auto text-left bg-(--bg-surface)/95 backdrop-blur-md border border-(--border-color) border-l-4 ${style.border} text-(--text-body) px-4 py-2.5 rounded-lg text-xs md:text-sm font-mono flex items-center justify-between gap-3 sm:gap-4 transition-all duration-200 hover:scale-[1.01] ${style.bg} animate-in fade-in slide-in-from-bottom-3 cursor-pointer shadow-lg`}
+      className={`toast-item relative w-full sm:w-auto text-left bg-(--bg-surface)/95 backdrop-blur-md border border-(--border-color) border-l-4 ${style.border} text-(--text-body) px-4 py-2.5 rounded-lg text-xs md:text-sm font-mono flex items-center justify-between gap-3 sm:gap-4 transition-all duration-200 hover:scale-[1.01] ${style.bg} animate-in fade-in slide-in-from-bottom-3 cursor-pointer shadow-lg`}
     >
       <div className="flex items-center gap-2 flex-1 min-w-0">
         <span aria-hidden="true" className={`w-2 h-2 rounded-full shrink-0 animate-pulse ${style.dot}`} />
@@ -84,12 +87,15 @@ const SingleToast: React.FC<{ toast: ToastItem; onDismiss: (id: string) => void 
 
       <button
         type="button"
+        {...(typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.showPopover === 'function'
+          ? { popoverTarget: popoverId, popoverTargetAction: 'hide' }
+          : {})}
         onClick={(e) => {
           e.stopPropagation();
           onDismiss(toast.id);
         }}
         aria-label="Cerrar notificación"
-        className="p-1 rounded-md text-slate-400 hover:text-(--text-body) hover:bg-(--bg-elevated) transition-colors shrink-0"
+        className="p-1 rounded-md text-slate-400 hover:text-(--text-body) hover:bg-(--bg-elevated) transition-colors shrink-0 cursor-pointer"
       >
         <X className="w-3.5 h-3.5" />
       </button>
@@ -107,33 +113,98 @@ const SingleToast: React.FC<{ toast: ToastItem; onDismiss: (id: string) => void 
 };
 
 export const Toast: React.FC = () => {
-  const { toasts, dismissToast } = useTracker();
+  const { toasts, dismissToast } = useUI();
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const announcedIdsRef = useRef<Set<string>>(new Set());
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+  const popoverId = 'toast-notifications-region';
 
-  if (toasts.length === 0) return null;
+  useEffect(() => {
+    const el = popoverRef.current;
+    if (!el) return;
+
+    if (toasts.length > 0) {
+      if (typeof el.showPopover === 'function') {
+        try {
+          if (el.matches(':popover-open')) {
+            el.hidePopover();
+          }
+          el.showPopover();
+        } catch {
+          // Ignorar en entornos sin soporte completo del top-layer
+        }
+      }
+
+      const latest = toasts[toasts.length - 1];
+      if (latest && !announcedIdsRef.current.has(latest.id)) {
+        announcedIdsRef.current.add(latest.id);
+        const docWithNotify = document as Document & { ariaNotify?: (msg: string) => void };
+        if (typeof docWithNotify.ariaNotify === 'function') {
+          docWithNotify.ariaNotify(
+            latest.action ? `${latest.message}. Acciones disponibles` : latest.message
+          );
+        }
+      }
+    } else {
+      announcedIdsRef.current.clear();
+      if (typeof el.hidePopover === 'function') {
+        try {
+          if (el.matches(':popover-open')) {
+            el.hidePopover();
+          }
+        } catch {
+          // Ignorar
+        }
+      }
+    }
+  }, [toasts]);
+
+  const handleDismiss = (id: string) => {
+    const region = popoverRef.current;
+    const wasFocusedInside = Boolean(
+      region && document.activeElement && region.contains(document.activeElement)
+    );
+    if (!wasFocusedInside && document.activeElement instanceof HTMLElement) {
+      prevFocusRef.current = document.activeElement;
+    }
+
+    dismissToast(id);
+
+    if (wasFocusedInside) {
+      requestAnimationFrame(() => {
+        const remainingClose = region?.querySelector<HTMLButtonElement>('button[aria-label="Cerrar notificación"]');
+        if (remainingClose) {
+          remainingClose.focus();
+        } else if (prevFocusRef.current?.isConnected) {
+          prevFocusRef.current.focus();
+        }
+      });
+    }
+  };
+
+  const supportsPopover =
+    typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.showPopover === 'function';
 
   return (
-    <>
-      <style>{`
-        @keyframes shrinkBar {
-          from { width: 100%; }
-          to { width: 0%; }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .toast-progress-bar {
-            animation: none !important;
-            width: 100%;
-          }
-        }
-      `}</style>
-      <div
-        role="region"
-        aria-label="Notificaciones"
-        className="fixed bottom-5 sm:bottom-6 left-1/2 -translate-x-1/2 z-[60] flex flex-col-reverse gap-2 pointer-events-auto w-auto max-w-[calc(100vw-2rem)] sm:max-w-2xl md:max-w-3xl px-2 sm:px-4 safe-bottom items-center"
-      >
-        {toasts.map(toast => (
-          <SingleToast key={toast.id} toast={toast} onDismiss={dismissToast} />
-        ))}
-      </div>
-    </>
+    <div
+      id={popoverId}
+      ref={popoverRef}
+      role="region"
+      aria-label="Notificaciones"
+      aria-live="polite"
+      {...(supportsPopover ? ({ popover: 'manual' } as Record<string, string>) : {})}
+      className={`toast-popover-region flex flex-col-reverse gap-2 w-auto max-w-[calc(100vw-2rem)] sm:max-w-2xl md:max-w-3xl px-2 sm:px-4 safe-bottom items-center ${
+        toasts.length === 0 ? 'pointer-events-none hidden' : 'pointer-events-auto'
+      }`}
+    >
+      {toasts.map(toast => (
+        <SingleToast
+          key={toast.id}
+          toast={toast}
+          onDismiss={handleDismiss}
+          popoverId={popoverId}
+        />
+      ))}
+    </div>
   );
 };

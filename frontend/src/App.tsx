@@ -2,7 +2,7 @@ import React, { useState, lazy, Suspense, useMemo, useRef, useEffect } from 'rea
 import { ThemeProvider } from './context/ThemeContext';
 import { UIProvider } from './context/UIContext';
 import { TrackerProvider, useTracker } from './context/TrackerContext';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import {
   Header,
@@ -28,6 +28,13 @@ const PrintableReportModal = lazy(() => import('./components/modals/PrintableRep
 const StatsModal = lazy(() => import('./components/modals/StatsModal').then(m => ({ default: m.StatsModal })));
 const TitlesModal = lazy(() => import('./components/modals/TitlesModal').then(m => ({ default: m.TitlesModal })));
 
+const AuthShortcutRegistrar: React.FC = () => {
+  const { openAuthModal } = useAuth();
+  const authShortcuts = useMemo(() => ({ a: openAuthModal }), [openAuthModal]);
+  useKeyboardShortcuts(authShortcuts);
+  return null;
+};
+
 const TrackerMain: React.FC = () => {
   const {
     viewMode,
@@ -35,7 +42,9 @@ const TrackerMain: React.FC = () => {
     setViewMode,
     electivasOpen,
     setElectivasOpen,
+    calendarOpen,
     setCalendarOpen,
+    reportOpen,
     setReportOpen,
     setProfileModalOpen,
     statsModalOpen,
@@ -79,18 +88,20 @@ const TrackerMain: React.FC = () => {
       'm': () => setViewMode('malla'),
       'e': () => setElectivasOpen(!electivasOpenRef.current),
       'c': () => setCalendarOpen(true),
+      't': () => setTitlesModalOpen(true),
       'r': () => setReportOpen(true),
       'p': () => setProfileModalOpen(true),
       's': () => setShareModalOpen(true),
       '?': () => setHelpModalOpen(true),
     }),
-    [setViewMode, setElectivasOpen, setCalendarOpen, setReportOpen, setProfileModalOpen, setShareModalOpen, setHelpModalOpen]
+    [setViewMode, setElectivasOpen, setCalendarOpen, setReportOpen, setProfileModalOpen, setShareModalOpen]
   );
 
   useKeyboardShortcuts(shortcuts);
 
   return (
     <AuthProvider onUserChanged={reloadProgress}>
+      <AuthShortcutRegistrar />
       {isNotFound ? (
         <NotFoundView 
           onNavigateHome={() => {
@@ -179,28 +190,34 @@ const TrackerMain: React.FC = () => {
           <SubjectModal />
 
           {/* Modal de Seguimiento de Títulos (ADUSI / Ingeniería) */}
-          <Suspense fallback={null}>
-            <TitlesModal 
-              isOpen={titlesModalOpen} 
-              onClose={() => setTitlesModalOpen(false)} 
-            />
-          </Suspense>
+          {titlesModalOpen && (
+            <Suspense fallback={null}>
+              <TitlesModal
+                isOpen={titlesModalOpen}
+                onClose={() => setTitlesModalOpen(false)}
+              />
+            </Suspense>
+          )}
 
           {/* Modal de Ficha Curricular Imprimible / PDF */}
-          <Suspense fallback={null}>
-            <PrintableReportModal />
-          </Suspense>
+          {reportOpen && (
+            <Suspense fallback={null}>
+              <PrintableReportModal />
+            </Suspense>
+          )}
 
           {/* Modal de Perfil de Alumno */}
           <ProfileModal />
 
           {/* Modal de Estadísticas Avanzadas */}
-          <Suspense fallback={null}>
-            <StatsModal 
-              isOpen={statsModalOpen}
-              onClose={() => setStatsModalOpen(false)}
-            />
-          </Suspense>
+          {statsModalOpen && (
+            <Suspense fallback={null}>
+              <StatsModal
+                isOpen={statsModalOpen}
+                onClose={() => setStatsModalOpen(false)}
+              />
+            </Suspense>
+          )}
 
           {/* Modal de Compartir Progreso */}
           <ShareModal
@@ -229,9 +246,11 @@ const TrackerMain: React.FC = () => {
       )}
 
       {/* Modal de Calendario Académico Oficial y Metas (compartido entre vista principal y 404) */}
-      <Suspense fallback={null}>
-        <CalendarModal />
-      </Suspense>
+      {calendarOpen && (
+        <Suspense fallback={null}>
+          <CalendarModal />
+        </Suspense>
+      )}
 
       {/* Confirmación única de conflicto al vincular cuenta con datos previos */}
       <SyncConflictModal />

@@ -42,5 +42,31 @@ describe('Custom Hooks (useKeyboardShortcuts)', () => {
 
       expect(mockG).not.toHaveBeenCalled();
     });
+
+    it('no debe disparar el atajo si el foco está en un elemento contentEditable o hay un dialog[open]', async () => {
+      const user = userEvent.setup();
+      const mockG = vi.fn();
+
+      const { rerender } = render(
+        <div>
+          <ShortcutsComponent shortcuts={{ g: mockG }} />
+          <div data-testid="editable" contentEditable suppressContentEditableWarning />
+        </div>
+      );
+
+      const editable = screen.getByTestId('editable');
+      editable.focus();
+      await user.keyboard('g');
+      expect(mockG).not.toHaveBeenCalled();
+
+      rerender(
+        <div>
+          <ShortcutsComponent shortcuts={{ g: mockG }} />
+          <dialog open>Modal abierto</dialog>
+        </div>
+      );
+      await user.keyboard('g');
+      expect(mockG).not.toHaveBeenCalled();
+    });
   });
 });

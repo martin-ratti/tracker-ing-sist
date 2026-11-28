@@ -7,7 +7,7 @@ import {
   type TurnoExamenOficial,
   type HitoAcademico
 } from '../../data/calendario';
-import { MATERIAS_TRONCALES, MATERIAS_MAP } from '../../data/plan2023';
+import { MATERIAS_TRONCALES } from '../../data/plan2023';
 import { 
   X, 
   Calendar as CalendarIcon, 
@@ -34,8 +34,8 @@ export const CalendarModal: React.FC = () => {
     metasGlobalizador,
     setMetaGlobalizador,
     removeMetaGlobalizador,
+    aprobarGlobalizador,
     estados,
-    setEstadoDirecto,
     esMateriaCursable,
     setSelectedSubjectId,
     showToast
@@ -101,8 +101,15 @@ export const CalendarModal: React.FC = () => {
     onClose: handleCloseCalendar
   });
 
-  const metasArray = useMemo(() => Object.values(metasExamen), [metasExamen]);
-  const metasGlobalizadorArray = useMemo(() => Object.values(metasGlobalizador), [metasGlobalizador]);
+  const metasArray = useMemo(
+    () => Object.values(metasExamen).filter(m => estados[m.materiaId] !== 'aprobada'),
+    [metasExamen, estados]
+  );
+  const metasGlobalizadorArray = useMemo(
+    () => Object.values(metasGlobalizador).filter(mg => (estados[mg.materiaId] || 'pendiente') === 'pendiente'),
+    [metasGlobalizador, estados]
+  );
+  const totalMetasTab = metasArray.length + metasGlobalizadorArray.length;
 
   // Materias regulares sin meta asignada
   const materiasRegularesSinMeta = useMemo(() => {
@@ -332,8 +339,8 @@ export const CalendarModal: React.FC = () => {
               }`}
             >
               <Target className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">Mis Metas de Final ({metasArray.length})</span>
-              <span className="sm:hidden">Metas ({metasArray.length})</span>
+              <span className="hidden sm:inline">Mis Metas ({totalMetasTab})</span>
+              <span className="sm:hidden">Metas ({totalMetasTab})</span>
             </button>
 
             <button
@@ -391,10 +398,7 @@ export const CalendarModal: React.FC = () => {
               onRemoveMeta={removeMetaExamen}
               onRemoveMetaGlobalizador={removeMetaGlobalizador}
               onAprobarGlobalizador={(materiaId) => {
-                setEstadoDirecto(materiaId, 'regular');
-                removeMetaGlobalizador(materiaId);
-                const mat = MATERIAS_MAP[materiaId];
-                showToast(`🎉 ¡Felicitaciones! "${mat?.nombre || materiaId}" pasada a Regular`, 'success');
+                aprobarGlobalizador(materiaId);
               }}
               onExportICS={handleExportICS}
               onSelectSubject={(materiaId) => {
@@ -437,10 +441,7 @@ export const CalendarModal: React.FC = () => {
           onRemoveMetaFinal={removeMetaExamen}
           onRemoveMetaGlobalizador={removeMetaGlobalizador}
           onAprobarGlobalizador={(materiaId) => {
-            setEstadoDirecto(materiaId, 'regular');
-            removeMetaGlobalizador(materiaId);
-            const mat = MATERIAS_MAP[materiaId];
-            showToast(`🎉 ¡Felicitaciones! "${mat?.nombre || materiaId}" pasada a Regular`, 'success');
+            aprobarGlobalizador(materiaId);
           }}
           onSelectSubject={(materiaId) => {
             setCalendarOpen(false);

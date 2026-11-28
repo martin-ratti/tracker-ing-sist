@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTracker } from '../../context/TrackerContext';
 import { Modal } from '../ui/Modal';
 import { encodeProgress } from '../../utils/share';
@@ -13,14 +13,16 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose }) => {
   const { estados, estadosElectivas, perfil, ppsHoras, stats, showToast } = useTracker();
   const [copied, setCopied] = useState(false);
 
-  const shareCode = encodeProgress({
-    estados,
-    estadosElectivas,
-    perfil,
-    ppsHoras
-  });
-
-  const shareUrl = `${window.location.origin}${window.location.pathname}#share=${shareCode}`;
+  const shareUrl = useMemo(() => {
+    if (!isOpen) return '';
+    const shareCode = encodeProgress({
+      estados,
+      estadosElectivas,
+      perfil,
+      ppsHoras
+    });
+    return `${window.location.origin}${window.location.pathname}#share=${shareCode}`;
+  }, [isOpen, estados, estadosElectivas, perfil, ppsHoras]);
 
   const handleCopy = () => {
     navigator.clipboard.writeText(shareUrl).then(() => {

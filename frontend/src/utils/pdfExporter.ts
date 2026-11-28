@@ -2,7 +2,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { MATERIAS_TRONCALES, MATERIAS_ELECTIVAS, MATERIAS_MAP } from '../data/plan2023';
 import { formatPromedio } from './formatters';
-import type { EstadoMateria, NotaMateria, PerfilAlumno, MetaExamen } from '../types/plan';
+import type { EstadoMateria, NotaMateria, PerfilAlumno, MetaExamen, MetaGlobalizador } from '../types/plan';
 import type { AcademicStats } from './academicCalculations';
 
 export interface FichaCurricularPDFOptions {
@@ -13,6 +13,7 @@ export interface FichaCurricularPDFOptions {
   ppsHoras: number;
   stats: AcademicStats;
   metasExamen: Record<number, MetaExamen>;
+  metasGlobalizador?: Record<number, MetaGlobalizador>;
 }
 
 /**
@@ -28,7 +29,8 @@ export function exportFichaCurricularPDF(options: FichaCurricularPDFOptions): vo
     notas,
     ppsHoras,
     stats,
-    metasExamen
+    metasExamen,
+    metasGlobalizador = {}
   } = options;
 
   const doc = new jsPDF({
@@ -215,7 +217,7 @@ export function exportFichaCurricularPDF(options: FichaCurricularPDFOptions): vo
       return [
         `#${String(m.id).padStart(2, '0')}`,
         m.nombreCompleto,
-        m.esCuatrimestral ? 'Cuatrim.' : 'Anual',
+        m.esCuatrimestral ? (m.cuatrimestre ? `Cuatrim. (${m.cuatrimestre})` : 'Cuatrim.') : 'Anual',
         `${m.horas} hs`,
         estadoText,
         notaText
@@ -360,8 +362,76 @@ export function exportFichaCurricularPDF(options: FichaCurricularPDFOptions): vo
     currentY = (lastTable?.finalY ?? currentY) + 4;
   }
 
-  // 7. Próximos Finales Planificados (Metas de Examen)
-  const metasArray = Object.values(metasExamen);
+  // 6b. Estado de Titulación (ADUSI e Ingeniería)
+  const seminarioAdusi = MATERIAS_TRONCALES.find(m => m.esAdusiSolo && m.id === 99);
+  const estSeminario = seminarioAdusi ? (estados[seminarioAdusi.id] || 'pendiente') : 'pendiente';
+  const semText = estSeminario === 'aprobada' ? 'APROBADO' : estSeminario === 'regular' ? 'REGULAR' : 'PENDIENTE';
+  if (currentY > 250) {
+    doc.addPage();
+    currentY = 16;
+  }
+
+  autoTable(doc, {
+    startY: currentY,
+    margin: { left: 14, right: 14, top: 16, bottom: 16 },
+    head: [
+      [
+        {
+          content: 'ESTADO DE TITULACIÓN (ADUSI E INGENIERÍA)',
+          colSpan: 3,
+          styles: {
+            fillColor: [67, 56, 202],
+            textColor: [255, 255, 255],
+            fontStyle: 'bold',
+            fontSize: 7.5,
+            halign: 'left',
+            cellPadding: 1.8
+          }
+        }
+      ],
+      ['Título / Requisito', 'Estado', 'Detalle']
+    ],
+    body: [
+      [
+        'Título Intermedio ADUSI',
+        stats.adusiCumplido ? 'CUMPLIDO' : `${stats.adusiProgreso ?? 0}%`,
+        `Seminario ADUSI (#99): ${semText} · Electivas: ${stats.horasElectivasAprobadas}/4 hs`
+      ],
+      [
+        'Ingeniero/a en Sistemas de Información',
+        stats.ingenieroCumplido ? 'CUMPLIDO' : `${stats.ingenieroProgreso ?? 0}%`,
+        `Troncales: ${stats.aprobadasCount}/${stats.totalTroncales} · Electivas: ${stats.horasElectivasAprobadas}/20 hs · PPS: ${ppsHoras}/200 hs`
+      ]
+    ],
+    theme: 'grid',
+    styles: {
+      font: 'helvetica',
+      fontSize: 7.5,
+      cellPadding: 1.6,
+      lineColor: [226, 232, 240],
+      lineWidth: 0.15
+    },
+    headStyles: {
+      fillColor: [15, 30, 60],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      fontSize: 7,
+      halign: 'center'
+    },
+    columnStyles: {
+      0: { cellWidth: 62, fontStyle: 'bold', textColor: [15, 23, 42] },
+      1: { cellWidth: 26, halign: 'center', fontStyle: 'bold', textColor: [67, 56, 202] },
+      2: { cellWidth: 'auto', textColor: [71, 85, 105] }
+    }
+  });
+
+  {
+    const lastTable = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable;
+    currentY = (lastTable?.finalY ?? currentY) + 4;
+  }
+
+  // 7. Próximos Finales Planificados (Metas de Examen activas)
+  const metasArray = Object.values(metasExamen).filter(m => estados[m.materiaId] !== 'aprobada');
   if (metasArray.length > 0) {
     if (currentY > 250) {
       doc.addPage();
@@ -417,6 +487,72 @@ export function exportFichaCurricularPDF(options: FichaCurricularPDFOptions): vo
         0: { cellWidth: 'auto', fontStyle: 'bold', textColor: [15, 23, 42] },
         1: { cellWidth: 45, halign: 'center', textColor: [2, 132, 199] },
         2: { cellWidth: 35, halign: 'center', textColor: [71, 85, 105] }
+      }
+    });
+
+    const lastTable = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable;
+    currentY = (lastTable?.finalY ?? currentY) + 4;
+  }
+
+  // 7b. Metas de Globalizador activas
+  const metasGlobArray = Object.values(metasGlobalizador).filter(
+    mg => (estados[mg.materiaId] || 'pendiente') === 'pendiente'
+  );
+  if (metasGlobArray.length > 0) {
+    if (currentY > 250) {
+      doc.addPage();
+      currentY = 16;
+    }
+
+    const globRows = metasGlobArray.map(mg => {
+      const mat = MATERIAS_MAP[mg.materiaId];
+      return [
+        mat ? mat.nombreCompleto : `Materia #${mg.materiaId}`,
+        mg.fecha,
+        mg.comentario || '-'
+      ];
+    });
+
+    autoTable(doc, {
+      startY: currentY,
+      margin: { left: 14, right: 14, top: 16, bottom: 16 },
+      head: [
+        [
+          {
+            content: 'METAS DE EXAMEN GLOBALIZADOR AGENDADAS',
+            colSpan: 3,
+            styles: {
+              fillColor: [14, 116, 144],
+              textColor: [255, 255, 255],
+              fontStyle: 'bold',
+              fontSize: 7.5,
+              halign: 'left',
+              cellPadding: 1.8
+            }
+          }
+        ],
+        ['Materia', 'Fecha', 'Notas']
+      ],
+      body: globRows,
+      theme: 'grid',
+      styles: {
+        font: 'helvetica',
+        fontSize: 7.5,
+        cellPadding: 1.6,
+        lineColor: [226, 232, 240],
+        lineWidth: 0.15
+      },
+      headStyles: {
+        fillColor: [15, 30, 60],
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+        fontSize: 7,
+        halign: 'center'
+      },
+      columnStyles: {
+        0: { cellWidth: 'auto', fontStyle: 'bold', textColor: [15, 23, 42] },
+        1: { cellWidth: 32, halign: 'center', textColor: [2, 132, 199] },
+        2: { cellWidth: 55, textColor: [71, 85, 105] }
       }
     });
   }

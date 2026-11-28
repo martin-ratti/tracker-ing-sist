@@ -80,7 +80,7 @@ export const AuthModal: React.FC = () => {
       isOpen={isAuthModalOpen}
       onClose={handleClose}
       title={isRegister ? 'Crear Cuenta en la Nube' : 'Iniciar Sesión'}
-      subtitle="Sincronizá tu avance y recibí alertas de mesas"
+      subtitle="Sincronizá tu avance entre PC y celular"
       titleId="auth-modal-title"
       closeLabel="Cerrar modal de autenticación"
       maxWidth="max-w-md 2xl:max-w-lg 4k:max-w-xl"
@@ -99,11 +99,11 @@ export const AuthModal: React.FC = () => {
     >
       {/* FORMULARIO DE LOGIN / REGISTRO */}
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Aviso de recordatorios de mesas por correo */}
+        {/* Aviso de sincronización en la nube y exportación .ics */}
         <div className="p-2.5 sm:p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-start gap-2.5 text-blue-600 dark:text-blue-300 text-xs font-mono">
           <Bell className="w-4 h-4 shrink-0 text-blue-500 mt-0.5" />
           <div className="leading-snug">
-            <strong>Recordatorios por correo:</strong> Te avisamos 7 días antes de tus mesas para que no te olvides de anotarte en Sysacad.
+            <strong>Respaldo en la nube:</strong> Tu progreso se sincroniza en todos tus dispositivos. Podés exportar tus metas de mesas en formato <code>.ics</code> con alertas a 7 días.
           </div>
         </div>
 
