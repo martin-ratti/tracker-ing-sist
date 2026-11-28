@@ -36,9 +36,9 @@ Inspirado en el diseño original de [Tracker Plan de Estudio](https://tracker-pl
   - Cuenta regresiva automática en días ("Faltan 12 días", "¡Es hoy!").
   - Modal del Calendario Académico (`CalendarModal.tsx`) con pestañas para "Mis Metas Activas", lista cronológica de turnos, acceso directo a Sysacad Alumnos y directivas de cierre (18:00 hs del penúltimo día hábil).
 
-- 📬 **Notificaciones Automáticas por Correo (Resend):**
-  - **Email de bienvenida institucional:** Diseño HTML responsivo y personalizado al registrarse o iniciar sesión en el Tracker.
-  - **Recordatorios de exámenes:** Alerta automática por correo **7 días antes** de cada mesa de examen agendada con enlace directo a Sysacad Alumnos (`https://alumnos.frro.utn.edu.ar/loginAlumno.asp?refrescar`), fecha exacta, llamado y checklist previo al examen.
+- 📬 **Notificaciones Automáticas por Correo (Resend · Backend auto-hospedado):**
+  - **Email de bienvenida institucional:** Diseño HTML responsivo y personalizado al registrarse o iniciar sesión en el Tracker cuando se ejecuta con el servidor Express (`VITE_MAIL_API_URL` o entorno local).
+  - **Recordatorios de exámenes:** Alerta automática por correo **7 días antes** de cada mesa de examen agendada con enlace directo a Sysacad Alumnos (`https://alumnos.frro.utn.edu.ar/loginAlumno.asp?refrescar`), fecha exacta, llamado y checklist previo al examen en despliegues con backend Express; en la versión estática de Firebase Hosting, las alertas a 7 días y 1 día se exportan vía archivo `.ics`.
   - **Scheduler en segundo plano:** Tarea periódica diaria en el backend Express para revisar metas y evitar duplicación de notificaciones.
   - **Script de prueba:** Ejecución de pruebas de envío con `pnpm --filter tracker-backend test:email`.
 
@@ -54,7 +54,7 @@ Inspirado en el diseño original de [Tracker Plan de Estudio](https://tracker-pl
   - **Doble Modalidad:** Descarga directa en archivo `.pdf` con botón "Descargar PDF" y compatibilidad completa con `@media print` para impresión física directa o guardado A4. Atajo de teclado: **`R`**.
 
 - 💾 **Copia de Seguridad y Migración Local en JSON (.json):**
-  - **Exportar Copia de Respaldo:** Descarga instantánea de un archivo `.json` (`tracker-isi-[legajo]-[fecha].json`) con todo el progreso: estados de cursada, notas de exámenes, fechas, libros/folios, horas de PPS, metas de finales y datos del estudiante (`backupManager.ts`).
+  - **Exportar Copia de Respaldo:** Descarga instantánea de un archivo `.json` (`tracker-isi-[legajo]-[fecha].json`) con todo el progreso: estados de cursada, calificaciones finales, horas de PPS, metas de finales y globalizadores, y datos del estudiante (`backupManager.ts`).
   - **Restaurar Copia:** Importación directa de archivos `.json` con validación y sanitización segura contra datos maliciosos, permitiendo trasladar avances entre computadoras o navegadores sin necesidad obligatoria de registrarse en la nube.
 
 - 📂 **Integración Comunitaria de Material de Estudio (Google Drive):**
@@ -114,8 +114,8 @@ Inspirado en el diseño original de [Tracker Plan de Estudio](https://tracker-pl
   - **Preservación Segura de Notas:** Las calificaciones guardadas se conservan de forma no destructiva y solo se computan al promedio cuando la materia se encuentra aprobada.
 
 - 📝 **Libreta de Exámenes y Promedios:**
-  - Formulario completo para registrar calificación (1 a 10), fecha de examen, libro, folio y anotaciones sobre la cátedra.
-  - Cálculo automático en tiempo real del promedio de asignaturas aprobadas.
+  - Formulario para registrar la calificación final (1 a 10) de cada asignatura aprobada.
+  - Cálculo automático en tiempo real del promedio general de asignaturas aprobadas.
 
 - ⌨️ **Atajos Rápidos de Teclado (Navegación Fluida):**
   - Acceso inmediato a cualquier vista o función sin necesidad de usar el cursor (`useKeyboardShortcuts.ts`):

@@ -145,6 +145,13 @@ jobs:
           VITE_FIREBASE_APP_ID: '1:155271149492:web:7a547c34e36dc81e7824e1'
           VITE_FIREBASE_MEASUREMENT_ID: 'G-N85G9T5JNH'
 
+      - name: Subir artefacto compilado del frontend
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist/
+          retention-days: 1
+
   deploy:
     name: Despliegue Continuo a Producción (Firebase Hosting)
     needs: [lint, test-unit, test-e2e, build]
@@ -154,30 +161,11 @@ jobs:
       - name: Checkout repositorio
         uses: actions/checkout@v4
 
-      - name: Configurar pnpm
-        uses: pnpm/action-setup@v4
+      - name: Descargar artefacto compilado del frontend
+        uses: actions/download-artifact@v4
         with:
-          version: 9
-
-      - name: Configurar Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: 'pnpm'
-
-      - name: Instalar dependencias del monorepo
-        run: pnpm install --frozen-lockfile
-
-      - name: Compilar para producción
-        run: pnpm run build
-        env:
-          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: 'tracker-isi-utn-6f213.firebaseapp.com'
-          VITE_FIREBASE_PROJECT_ID: 'tracker-isi-utn-6f213'
-          VITE_FIREBASE_STORAGE_BUCKET: 'tracker-isi-utn-6f213.firebasestorage.app'
-          VITE_FIREBASE_MESSAGING_SENDER_ID: '155271149492'
-          VITE_FIREBASE_APP_ID: '1:155271149492:web:7a547c34e36dc81e7824e1'
-          VITE_FIREBASE_MEASUREMENT_ID: 'G-N85G9T5JNH'
+          name: frontend-dist
+          path: frontend/dist/
 
       - name: Desplegar a Firebase Hosting (Canal Live)
         uses: FirebaseExtended/action-hosting-deploy@v0
@@ -186,6 +174,17 @@ jobs:
           firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_TRACKER_ISI_UTN_6F213 }}'
           channelId: live
           projectId: tracker-isi-utn-6f213
+
+      - name: Desplegar reglas de Firestore
+        env:
+          FIREBASE_SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_TRACKER_ISI_UTN_6F213 }}'
+        run: |
+          echo "$FIREBASE_SA" > /tmp/firebase-sa.json
+          GOOGLE_APPLICATION_CREDENTIALS=/tmp/firebase-sa.json npx -y firebase-tools deploy --only firestore:rules --project tracker-isi-utn-6f213
+
+      - name: Limpiar credenciales temporales
+        if: always()
+        run: rm -f /tmp/firebase-sa.json
 
   preview:
     name: Despliegue de Canal Preview (Firebase Hosting)
@@ -200,30 +199,11 @@ jobs:
       - name: Checkout repositorio
         uses: actions/checkout@v4
 
-      - name: Configurar pnpm
-        uses: pnpm/action-setup@v4
+      - name: Descargar artefacto compilado del frontend
+        uses: actions/download-artifact@v4
         with:
-          version: 9
-
-      - name: Configurar Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: 'pnpm'
-
-      - name: Instalar dependencias del monorepo
-        run: pnpm install --frozen-lockfile
-
-      - name: Compilar para preview
-        run: pnpm run build
-        env:
-          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: 'tracker-isi-utn-6f213.firebaseapp.com'
-          VITE_FIREBASE_PROJECT_ID: 'tracker-isi-utn-6f213'
-          VITE_FIREBASE_STORAGE_BUCKET: 'tracker-isi-utn-6f213.firebasestorage.app'
-          VITE_FIREBASE_MESSAGING_SENDER_ID: '155271149492'
-          VITE_FIREBASE_APP_ID: '1:155271149492:web:7a547c34e36dc81e7824e1'
-          VITE_FIREBASE_MEASUREMENT_ID: 'G-N85G9T5JNH'
+          name: frontend-dist
+          path: frontend/dist/
 
       - name: Desplegar a Canal de Preview
         uses: FirebaseExtended/action-hosting-deploy@v0
