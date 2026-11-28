@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
@@ -11,17 +12,55 @@ function pwaPrecacheManifestPlugin(): Plugin {
     apply: 'build',
     writeBundle(options, bundle) {
       const outDir = options.dir || path.resolve(process.cwd(), 'dist');
-      const assetUrls: string[] = [];
-      for (const fileName of Object.keys(bundle)) {
-        if (/\.(js|css|svg|png|webmanifest)$/i.test(fileName) && !fileName.endsWith('.map')) {
-          assetUrls.push(`/${fileName.replace(/\\/g, '/')}`);
+      const criticalAssets = new Set<string>();
+      const visitedChunks = new Set<string>();
+
+      const collectCriticalImports = (chunkFile: string) => {
+        if (visitedChunks.has(chunkFile)) return;
+        visitedChunks.add(chunkFile);
+        const item = bundle[chunkFile];
+        if (!item) return;
+
+        criticalAssets.add(`/${chunkFile.replace(/\\/g, '/')}`);
+        if (item.type === 'chunk') {
+          for (const imp of item.imports) {
+            collectCriticalImports(imp);
+          }
+          const importedCss = item.viteMetadata?.importedCss;
+          if (importedCss) {
+            for (const cssFile of importedCss) {
+              criticalAssets.add(`/${cssFile.replace(/\\/g, '/')}`);
+            }
+          }
+        }
+      };
+
+      for (const [fileName, item] of Object.entries(bundle)) {
+        if (item.type === 'chunk' && item.isEntry) {
+          collectCriticalImports(fileName);
+        } else if (/\.(css|webmanifest)$/i.test(fileName) && !fileName.endsWith('.map')) {
+          criticalAssets.add(`/${fileName.replace(/\\/g, '/')}`);
         }
       }
+
+      const assetUrls = Array.from(criticalAssets).sort();
+      const versionHash = crypto
+        .createHash('sha256')
+        .update(JSON.stringify(assetUrls))
+        .digest('hex')
+        .slice(0, 8);
+
       fs.writeFileSync(
         path.join(outDir, 'sw-assets.json'),
         JSON.stringify(assetUrls, null, 2),
         'utf-8'
       );
+
+      const swPath = path.join(outDir, 'sw.js');
+      if (fs.existsSync(swPath)) {
+        const swContent = fs.readFileSync(swPath, 'utf-8').replace('__SW_CACHE_VERSION__', versionHash);
+        fs.writeFileSync(swPath, swContent, 'utf-8');
+      }
     }
   };
 }

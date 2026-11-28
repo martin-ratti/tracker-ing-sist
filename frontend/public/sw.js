@@ -1,4 +1,5 @@
-const CACHE_NAME = 'utn-tracker-isi-v2023-2';
+const CACHE_VERSION = '__SW_CACHE_VERSION__';
+const CACHE_NAME = `utn-tracker-isi-${CACHE_VERSION}`;
 const CORE_PRECACHE_URLS = [
   '/',
   '/index.html',
