@@ -14,12 +14,23 @@ export function cumpleReqsCursada(m: Materia, getEstado: EstadoGetter): boolean 
 
   let aprobadaOk = false;
   if (m.reqAprobada === 'TODAS') {
-    aprobadaOk = MATERIAS_TRONCALES.filter(x => x.id !== m.id).every(x => getEstado(x.id) === 'aprobada');
+    aprobadaOk = MATERIAS_TRONCALES.filter(x => x.id !== m.id && !x.esAdusiSolo).every(x => getEstado(x.id) === 'aprobada');
   } else {
     aprobadaOk = m.reqAprobada.every(c => getEstado(c) === 'aprobada');
   }
 
   return regularOk && aprobadaOk;
+}
+
+/**
+ * Valida si se cumplen los requisitos específicos adicionales para rendir final o aprobar (reqRendirAprobada).
+ */
+export function cumpleReqsRendirAprobada(m: Materia, getEstado: EstadoGetter): boolean {
+  if (!m.reqRendirAprobada) return true;
+  if (m.reqRendirAprobada === 'TODAS') {
+    return MATERIAS_TRONCALES.filter(x => x.id !== m.id && !x.esAdusiSolo).every(x => getEstado(x.id) === 'aprobada');
+  }
+  return m.reqRendirAprobada.every(c => getEstado(c) === 'aprobada');
 }
 
 /**
@@ -32,12 +43,11 @@ export function puedeRegularMateria(m: Materia, getEstado: EstadoGetter): boolea
 /**
  * Valida si una materia puede ser aprobada (por cursado/promoción directa o final).
  * En la UTN FRRo (Plan 2023), una materia puede aprobarse directamente por régimen
- * de promoción sin necesidad de haber quedado previamente en estado 'regular'
- * ni de contar con las correlativas de rendir final aprobadas.
- * Por lo tanto, la condición para aprobar una materia es poder cursarla (cumpleReqsCursada).
+ * de promoción si cumple las correlativas de cursado y, cuando existen (ej. ADUSI #99
+ * o Proyecto Final #36), los requisitos adicionales de aprobación/egreso (reqRendirAprobada).
  */
 export function puedeAprobarMateria(m: Materia, getEstado: EstadoGetter): boolean {
-  return cumpleReqsCursada(m, getEstado);
+  return cumpleReqsCursada(m, getEstado) && cumpleReqsRendirAprobada(m, getEstado);
 }
 
 /**
@@ -58,21 +68,14 @@ export function puedeRendirFinal(m: Materia, getEstado: EstadoGetter): boolean {
   // 2. Materias requeridas aprobadas para cursada también deben estar APROBADAS
   let aprobadaOk = false;
   if (m.reqAprobada === 'TODAS') {
-    aprobadaOk = MATERIAS_TRONCALES.filter(x => x.id !== m.id).every(x => getEstado(x.id) === 'aprobada');
+    aprobadaOk = MATERIAS_TRONCALES.filter(x => x.id !== m.id && !x.esAdusiSolo).every(x => getEstado(x.id) === 'aprobada');
   } else {
     aprobadaOk = m.reqAprobada.every(c => getEstado(c) === 'aprobada');
   }
   if (!aprobadaOk) return false;
 
   // 3. Requisitos adicionales específicos de rendir final
-  if (m.reqRendirAprobada) {
-    if (m.reqRendirAprobada === 'TODAS') {
-      const todasLasDemas = MATERIAS_TRONCALES.filter(x => x.id !== m.id);
-      return todasLasDemas.every(x => getEstado(x.id) === 'aprobada');
-    }
-    return m.reqRendirAprobada.every(c => getEstado(c) === 'aprobada');
-  }
-  return true;
+  return cumpleReqsRendirAprobada(m, getEstado);
 }
 
 /**

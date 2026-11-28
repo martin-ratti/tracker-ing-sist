@@ -32,12 +32,24 @@ export function applyCascade(
         return e === 'regular' || e === 'aprobada';
       });
       const aprobadaOk = m.reqAprobada === 'TODAS'
-        ? MATERIAS_TRONCALES.filter(x => x.id !== m.id).every(x => (newEstados[x.id] || 'pendiente') === 'aprobada')
+        ? MATERIAS_TRONCALES.filter(x => x.id !== m.id && !x.esAdusiSolo).every(x => (newEstados[x.id] || 'pendiente') === 'aprobada')
         : m.reqAprobada.every(c => (newEstados[c] || 'pendiente') === 'aprobada');
 
       if (!regularOk || !aprobadaOk) {
         newEstados[m.id] = 'pendiente';
         changed = true;
+        return;
+      }
+
+      if (est === 'aprobada' && m.reqRendirAprobada) {
+        const rendirOk = m.reqRendirAprobada === 'TODAS'
+          ? MATERIAS_TRONCALES.filter(x => x.id !== m.id && !x.esAdusiSolo).every(x => (newEstados[x.id] || 'pendiente') === 'aprobada')
+          : m.reqRendirAprobada.every(c => (newEstados[c] || 'pendiente') === 'aprobada');
+
+        if (!rendirOk) {
+          newEstados[m.id] = 'regular';
+          changed = true;
+        }
       }
     });
 

@@ -85,6 +85,39 @@ describe('Academic Engines (correlativesEngine, cascadeEngine, academicCalculati
       expect(puedeAprobarElectiva(electiva, getEstado)).toBe(true);
       expect(esElectivaCursable(electiva, getEstadoElectiva, getEstado)).toBe(true);
     });
+
+    it('debe excluir ADUSI (#99) de TODAS para Proyecto Final (#36) y exigir reqRendirAprobada para aprobar', () => {
+      const proyectoFinal = MATERIAS_MAP[36];
+      const estadosSinAdusi: Record<number, EstadoMateria> = {};
+      for (let i = 1; i <= 35; i++) {
+        estadosSinAdusi[i] = 'aprobada';
+      }
+      // #99 (ADUSI) queda pendiente: puede aprobar por promoción desde pendiente o rendir final si está regular
+      expect(puedeAprobarMateria(proyectoFinal, (id) => estadosSinAdusi[id] || 'pendiente')).toBe(true);
+      expect(
+        puedeRendirFinal(proyectoFinal, (id) => (id === 36 ? 'regular' : estadosSinAdusi[id] || 'pendiente'))
+      ).toBe(true);
+
+      // Si falta una troncal (ej. #35 en regular), cumple cursada pero NO puede rendir/aprobar Proyecto Final
+      const estadosFalta35: Record<number, EstadoMateria> = { ...estadosSinAdusi, 35: 'regular', 36: 'regular' };
+      const getEstFalta35 = (id: number) => estadosFalta35[id] || 'pendiente';
+      expect(cumpleReqsCursada(proyectoFinal, getEstFalta35)).toBe(true);
+      expect(puedeRendirFinal(proyectoFinal, getEstFalta35)).toBe(false);
+      expect(puedeAprobarMateria(proyectoFinal, getEstFalta35)).toBe(false);
+
+      // ADUSI (#99) cumple cursada pero tampoco puede aprobarse si faltan materias de reqRendirAprobada
+      const adusi = MATERIAS_MAP[99];
+      const estadosAdusiCursada: Record<number, EstadoMateria> = {};
+      adusi.reqRegular.forEach((id) => {
+        estadosAdusiCursada[id] = 'regular';
+      });
+      adusi.reqAprobada.forEach((id) => {
+        estadosAdusiCursada[id] = 'aprobada';
+      });
+      const getEstAdusi = (id: number) => estadosAdusiCursada[id] || 'pendiente';
+      expect(cumpleReqsCursada(adusi, getEstAdusi)).toBe(true);
+      expect(puedeAprobarMateria(adusi, getEstAdusi)).toBe(false);
+    });
   });
 
   describe('cascadeEngine', () => {
@@ -116,6 +149,17 @@ describe('Academic Engines (correlativesEngine, cascadeEngine, academicCalculati
       const { newEstados } = applyCascade(initialEstados, initialElectivas);
       // Debe conservar el estado 'aprobada'
       expect(newEstados[10]).toBe('aprobada');
+    });
+
+    it('debe degradar Proyecto Final (#36) de aprobada a regular si pierde reqRendirAprobada pero mantiene cursada', () => {
+      const initialEstados: Record<number, EstadoMateria> = { 36: 'aprobada' };
+      for (let i = 1; i <= 34; i++) {
+        initialEstados[i] = 'aprobada';
+      }
+      initialEstados[35] = 'regular';
+
+      const { newEstados } = applyCascade(initialEstados, {});
+      expect(newEstados[36]).toBe('regular');
     });
   });
 

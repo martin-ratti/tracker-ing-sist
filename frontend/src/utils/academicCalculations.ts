@@ -1,4 +1,4 @@
-import type { EstadoMateria, Materia, NotaMateria, MetaExamen } from '../types/plan';
+import type { EstadoMateria, Materia, NotaMateria, MetaExamen, MetaGlobalizador } from '../types/plan';
 import { MATERIAS_TRONCALES, MATERIAS_ELECTIVAS, MATERIAS_MAP } from '../data/plan2023';
 import { TURNOS_EXAMEN, getFechaExactaMesa } from '../data/calendario';
 
@@ -10,6 +10,7 @@ export interface ProximaMetaInfo {
   fechaExamenStr: string;
   diasFaltantes: number;
   urgencia: 'urgente' | 'proxima' | 'lejana';
+  tipo?: 'final' | 'globalizador';
 }
 
 export interface AcademicStats {
@@ -38,13 +39,15 @@ export interface AcademicStats {
 export function findUpcomingExamMeta(
   metasExamen: Record<number, MetaExamen>,
   getEstado: (id: number) => EstadoMateria,
-  baseDate: Date = new Date()
+  baseDate: Date = new Date(),
+  metasGlobalizador: Record<number, MetaGlobalizador> = {}
 ): ProximaMetaInfo | null {
   const now = new Date(baseDate);
   now.setHours(0, 0, 0, 0);
 
   const metasArray = Object.values(metasExamen);
-  if (metasArray.length === 0) return null;
+  const globArray = Object.values(metasGlobalizador);
+  if (metasArray.length === 0 && globArray.length === 0) return null;
 
   const metasFuturas: ProximaMetaInfo[] = [];
 
@@ -78,9 +81,35 @@ export function findUpcomingExamMeta(
           turnoNombre: meta.turnoNombre,
           fechaExamenStr: fechaStr,
           diasFaltantes,
-          urgencia
+          urgencia,
+          tipo: 'final'
         });
       }
+    }
+  }
+
+  for (const glob of globArray) {
+    if (getEstado(glob.materiaId) !== 'pendiente' || !glob.fecha) continue;
+
+    const materia = MATERIAS_MAP[glob.materiaId];
+    const target = new Date(glob.fecha + 'T00:00:00');
+    const diffMs = target.getTime() - now.getTime();
+    const diasFaltantes = Math.round(diffMs / (1000 * 60 * 60 * 24));
+
+    if (diasFaltantes >= 0) {
+      const urgencia: 'urgente' | 'proxima' | 'lejana' =
+        diasFaltantes <= 7 ? 'urgente' : diasFaltantes <= 30 ? 'proxima' : 'lejana';
+
+      metasFuturas.push({
+        materiaId: glob.materiaId,
+        materiaNombre: materia ? materia.nombreCompleto : `Materia #${glob.materiaId}`,
+        materiaNombreCorto: materia ? materia.nombre : `#${glob.materiaId}`,
+        turnoNombre: 'Globalizador',
+        fechaExamenStr: glob.fecha,
+        diasFaltantes,
+        urgencia,
+        tipo: 'globalizador'
+      });
     }
   }
 
@@ -97,7 +126,8 @@ export function computeAcademicStats(
   notas: Record<number, NotaMateria>,
   ppsHoras: number,
   metasExamen: Record<number, MetaExamen>,
-  isCursable: (m: Materia) => boolean
+  isCursable: (m: Materia) => boolean,
+  metasGlobalizador: Record<number, MetaGlobalizador> = {}
 ): AcademicStats {
   const getEstado = (id: number): EstadoMateria => estados[id] || 'pendiente';
   const getEstadoElectiva = (id: number): EstadoMateria => estadosElectivas[id] || 'pendiente';
@@ -167,8 +197,10 @@ export function computeAcademicStats(
   const ingenieroProgreso = Math.min(100, Math.round(progresoTroncales + progresoElectivas + progresoPPS));
 
   const ingenieroCumplido = todasTroncalesOk && ingElectivasOk && ppsOk;
-  const metasCount = Object.keys(metasExamen).length;
-  const proximaMeta = findUpcomingExamMeta(metasExamen, getEstado);
+  const metasFinalActivas = Object.values(metasExamen).filter(m => getEstado(m.materiaId) !== 'aprobada').length;
+  const metasGlobalizadorActivas = Object.values(metasGlobalizador).filter(mg => getEstado(mg.materiaId) === 'pendiente').length;
+  const metasCount = metasFinalActivas + metasGlobalizadorActivas;
+  const proximaMeta = findUpcomingExamMeta(metasExamen, getEstado, new Date(), metasGlobalizador);
 
   return {
     aprobadasCount: aprobadas,
