@@ -1,12 +1,24 @@
+import crypto from 'node:crypto';
 import { Router, Request, Response } from 'express';
 import { MATERIAS_TRONCALES, MATERIAS_ELECTIVAS } from '../data/plan2023.js';
 import { getProgress, saveProgress, resetProgress } from '../storage/progressStore.js';
 import { registerUser, loginUser, getUserById } from '../auth/userService.js';
 import { signToken } from '../auth/jwtService.js';
-import { optionalAuthMiddleware, requireAuthMiddleware, AuthenticatedRequest } from '../auth/authMiddleware.js';
+import { requireAuthMiddleware, AuthenticatedRequest } from '../auth/authMiddleware.js';
 import { createRateLimiter } from '../middleware/rateLimiter.js';
 import { sendWelcomeEmail } from '../services/emailService.js';
 import { checkAndSendDueReminders } from '../services/reminderService.js';
+
+function isPlainObject(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
+function timingSafeSecretEquals(provided: string, expected: string): boolean {
+  const bufA = Buffer.from(provided, 'utf8');
+  const bufB = Buffer.from(expected, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 export const apiRouter = Router();
 
@@ -139,44 +151,44 @@ apiRouter.get('/auth/me', requireAuthMiddleware, (req: AuthenticatedRequest, res
   });
 });
 
-// --- RUTAS DE PROGRESO (con soporte anónimo y autenticado) ---
+// --- RUTAS DE PROGRESO (autenticadas) ---
 
-apiRouter.get('/progress', optionalAuthMiddleware, (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/progress', requireAuthMiddleware, (req: AuthenticatedRequest, res: Response) => {
   const userId = req.user?.userId;
   const progress = getProgress(userId);
   res.json(progress);
 });
 
-apiRouter.post('/progress', optionalAuthMiddleware, (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/progress', requireAuthMiddleware, (req: AuthenticatedRequest, res: Response) => {
   const userId = req.user?.userId;
   const { estados, estadosElectivas, notas, ppsHoras, perfil, metasExamen, metasGlobalizador } = req.body;
 
-  // Validación básica de tipos
-  if (estados !== undefined && typeof estados !== 'object') {
+  // Validación estricta de tipos
+  if (estados !== undefined && !isPlainObject(estados)) {
     res.status(400).json({ error: 'El campo estados debe ser un objeto.' });
     return;
   }
-  if (estadosElectivas !== undefined && typeof estadosElectivas !== 'object') {
+  if (estadosElectivas !== undefined && !isPlainObject(estadosElectivas)) {
     res.status(400).json({ error: 'El campo estadosElectivas debe ser un objeto.' });
     return;
   }
-  if (notas !== undefined && typeof notas !== 'object') {
+  if (notas !== undefined && !isPlainObject(notas)) {
     res.status(400).json({ error: 'El campo notas debe ser un objeto.' });
     return;
   }
-  if (ppsHoras !== undefined && typeof ppsHoras !== 'number') {
-    res.status(400).json({ error: 'El campo ppsHoras debe ser un número.' });
+  if (ppsHoras !== undefined && (typeof ppsHoras !== 'number' || !Number.isFinite(ppsHoras) || ppsHoras < 0 || ppsHoras > 500)) {
+    res.status(400).json({ error: 'El campo ppsHoras debe ser un número finito entre 0 y 500.' });
     return;
   }
-  if (perfil !== undefined && typeof perfil !== 'object') {
+  if (perfil !== undefined && !isPlainObject(perfil)) {
     res.status(400).json({ error: 'El campo perfil debe ser un objeto.' });
     return;
   }
-  if (metasExamen !== undefined && typeof metasExamen !== 'object') {
+  if (metasExamen !== undefined && !isPlainObject(metasExamen)) {
     res.status(400).json({ error: 'El campo metasExamen debe ser un objeto.' });
     return;
   }
-  if (metasGlobalizador !== undefined && typeof metasGlobalizador !== 'object') {
+  if (metasGlobalizador !== undefined && !isPlainObject(metasGlobalizador)) {
     res.status(400).json({ error: 'El campo metasGlobalizador debe ser un objeto.' });
     return;
   }
@@ -198,7 +210,7 @@ apiRouter.post('/progress', optionalAuthMiddleware, (req: AuthenticatedRequest, 
   }
 });
 
-apiRouter.post('/progress/reset', optionalAuthMiddleware, (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/progress/reset', requireAuthMiddleware, (req: AuthenticatedRequest, res: Response) => {
   const userId = req.user?.userId;
   const reset = resetProgress(userId);
   res.json({ success: true, data: reset });
@@ -241,7 +253,7 @@ apiRouter.post('/mail/check-reminders', mailLimiter, async (req: Request, res: R
   const bearerSecret = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   const providedSecret = headerSecret || bearerSecret;
 
-  if (!providedSecret || providedSecret !== configuredSecret) {
+  if (!providedSecret || !timingSafeSecretEquals(providedSecret, configuredSecret)) {
     res.status(401).json({ error: 'Clave de autorización de tarea programada inválida o faltante.' });
     return;
   }

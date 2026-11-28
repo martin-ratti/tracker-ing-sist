@@ -214,8 +214,8 @@ export function renderWelcomeEmailHtml({ name, appUrl = 'https://utn-sistemas-fr
           <div class="feature-item">
             <div class="feature-icon">🎯</div>
             <div class="feature-text">
-              <strong>Planificador de Mesas y Recordatorios</strong>
-              <span>Asigná metas a los turnos de examen y te avisaremos 7 días antes para que te anotes en Sysacad.</span>
+              <strong>Planificador de Mesas y Calendario</strong>
+              <span>Asigná metas a los turnos de examen y exportalas a tu calendario (.ics) con alertas previas para anotarte en Sysacad.</span>
             </div>
           </div>
 
@@ -231,7 +231,7 @@ export function renderWelcomeEmailHtml({ name, appUrl = 'https://utn-sistemas-fr
             <div class="feature-icon">📊</div>
             <div class="feature-text">
               <strong>Promedios y Estadísticas</strong>
-              <span>Cálculo automático de promedio con aplazos, sin aplazos y porcentaje total de la carrera.</span>
+              <span>Cálculo automático del promedio de materias aprobadas y porcentaje total de avance de la carrera.</span>
             </div>
           </div>
         </div>
@@ -268,9 +268,9 @@ Te damos la bienvenida al Tracker de Ingeniería en Sistemas de Información (UT
 
 Tu cuenta ha sido vinculada correctamente. Con el Tracker podés:
 - Visualizar la malla curricular y correlatividades en tiempo real.
-- Planificar mesas de examen y recibir recordatorios 7 días antes para anotarte en Sysacad.
+- Planificar mesas de examen y exportarlas a tu calendario (.ics) con alertas previas para anotarte en Sysacad.
 - Seguir tu avance hacia el título intermedio (ADUSI) y el título de Ingeniero/a.
-- Calcular tus promedios con y sin aplazos automáticamente.
+- Calcular automáticamente tu promedio de materias aprobadas y avance de carrera.
 
 Accedé a tu cuenta en: ${appUrl}
 

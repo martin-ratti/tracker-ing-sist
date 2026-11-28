@@ -140,19 +140,22 @@ export async function checkAndSendDueReminders(referenceDate: Date = new Date())
 }
 
 let scheduledInterval: NodeJS.Timeout | null = null;
+let initialTimeout: NodeJS.Timeout | null = null;
 
 /**
  * Inicia el cron / temporizador para revisar recordatorios una vez al día
  */
 export function startReminderScheduler(): void {
-  if (scheduledInterval) return;
+  if (scheduledInterval || initialTimeout) return;
 
   // Ejecución inicial después de 5 segundos de levantar el servidor
-  setTimeout(() => {
+  initialTimeout = setTimeout(() => {
+    initialTimeout = null;
     checkAndSendDueReminders().catch(err => {
       console.error('[ReminderScheduler] Error en chequeo inicial de recordatorios:', err);
     });
   }, 5000);
+  initialTimeout.unref();
 
   // Intervalo cada 24 horas (24 * 60 * 60 * 1000 ms)
   scheduledInterval = setInterval(() => {
@@ -166,6 +169,10 @@ export function startReminderScheduler(): void {
 }
 
 export function stopReminderScheduler(): void {
+  if (initialTimeout) {
+    clearTimeout(initialTimeout);
+    initialTimeout = null;
+  }
   if (scheduledInterval) {
     clearInterval(scheduledInterval);
     scheduledInterval = null;

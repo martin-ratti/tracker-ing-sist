@@ -14,9 +14,9 @@ service cloud.firestore {
       ];
       return data.keys().hasOnly(allowedKeys)
         && data.keys().size() <= 8
-        && (!('estados' in data) || (data.estados is map && data.estados.size() <= 100))
-        && (!('estadosElectivas' in data) || (data.estadosElectivas is map && data.estadosElectivas.size() <= 100))
-        && (!('notas' in data) || (data.notas is map && data.notas.size() <= 100))
+        && (!('estados' in data) || (data.estados is map && data.estados.size() <= 45))
+        && (!('estadosElectivas' in data) || (data.estadosElectivas is map && data.estadosElectivas.size() <= 30))
+        && (!('notas' in data) || (data.notas is map && data.notas.size() <= 60))
         && (!('ppsHoras' in data) || (data.ppsHoras is number && data.ppsHoras >= 0 && data.ppsHoras <= 500))
         && (!('perfil' in data) || (
           data.perfil is map
@@ -24,8 +24,8 @@ service cloud.firestore {
           && (!('nombre' in data.perfil) || (data.perfil.nombre is string && data.perfil.nombre.size() <= 100))
           && (!('legajo' in data.perfil) || (data.perfil.legajo is string && data.perfil.legajo.size() <= 50))
         ))
-        && (!('metasExamen' in data) || (data.metasExamen is map && data.metasExamen.size() <= 100))
-        && (!('metasGlobalizador' in data) || (data.metasGlobalizador is map && data.metasGlobalizador.size() <= 100))
+        && (!('metasExamen' in data) || (data.metasExamen is map && data.metasExamen.size() <= 45))
+        && (!('metasGlobalizador' in data) || (data.metasGlobalizador is map && data.metasGlobalizador.size() <= 45))
         && (!('actualizadoEn' in data) || (data.actualizadoEn is string && data.actualizadoEn.size() <= 60));
     }
 

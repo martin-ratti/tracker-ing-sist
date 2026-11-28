@@ -155,109 +155,138 @@ describe('API REST Integration Tests', () => {
   });
 
   describe('Progreso de Usuario (/api/progress)', () => {
-    it('debe devolver progreso anónimo por defecto', async () => {
-      const res = await request(app).get('/api/progress');
+    it('debe rechazar con 401 peticiones sin autenticación en /api/progress y /api/progress/reset', async () => {
+      const getRes = await request(app).get('/api/progress');
+      expect(getRes.status).toBe(401);
+
+      const postRes = await request(app).post('/api/progress').send({ ppsHoras: 10 });
+      expect(postRes.status).toBe(401);
+
+      const resetRes = await request(app).post('/api/progress/reset');
+      expect(resetRes.status).toBe(401);
+    });
+
+    it('debe devolver progreso inicial vacío para usuario autenticado', async () => {
+      const token = signToken({ userId: 'test-progress-init', email: 'progreso-inicial@utn.edu.ar' });
+
+      const res = await request(app)
+        .get('/api/progress')
+        .set('Authorization', `Bearer ${token}`);
       expect(res.status).toBe(200);
       expect(res.body.estados).toBeDefined();
     });
 
-    it('debe validar tipos incorrectos al guardar progreso', async () => {
+    it('debe validar tipos incorrectos y rangos inválidos al guardar progreso', async () => {
+      const token = signToken({ userId: 'test-progress-val', email: 'validacion@utn.edu.ar' });
+      const authHeader = `Bearer ${token}`;
+
       const badEstados = await request(app)
         .post('/api/progress')
+        .set('Authorization', authHeader)
         .send({ estados: 'invalido-no-objeto' });
       expect(badEstados.status).toBe(400);
 
+      const nullEstados = await request(app)
+        .post('/api/progress')
+        .set('Authorization', authHeader)
+        .send({ estados: null });
+      expect(nullEstados.status).toBe(400);
+
+      const arrayEstados = await request(app)
+        .post('/api/progress')
+        .set('Authorization', authHeader)
+        .send({ estados: [] });
+      expect(arrayEstados.status).toBe(400);
+
       const badPps = await request(app)
         .post('/api/progress')
+        .set('Authorization', authHeader)
         .send({ ppsHoras: 'no-es-numero' });
       expect(badPps.status).toBe(400);
 
+      const negativePps = await request(app)
+        .post('/api/progress')
+        .set('Authorization', authHeader)
+        .send({ ppsHoras: -1 });
+      expect(negativePps.status).toBe(400);
+
+      const overflowPps = await request(app)
+        .post('/api/progress')
+        .set('Authorization', authHeader)
+        .send({ ppsHoras: 600 });
+      expect(overflowPps.status).toBe(400);
+
       const badPerfil = await request(app)
         .post('/api/progress')
+        .set('Authorization', authHeader)
         .send({ perfil: 'invalido' });
       expect(badPerfil.status).toBe(400);
 
       const badElectivas = await request(app)
         .post('/api/progress')
+        .set('Authorization', authHeader)
         .send({ estadosElectivas: 'invalido' });
       expect(badElectivas.status).toBe(400);
 
       const badNotas = await request(app)
         .post('/api/progress')
+        .set('Authorization', authHeader)
         .send({ notas: 'invalido' });
       expect(badNotas.status).toBe(400);
 
       const badMetas = await request(app)
         .post('/api/progress')
+        .set('Authorization', authHeader)
         .send({ metasExamen: 'invalido' });
       expect(badMetas.status).toBe(400);
     });
 
     it('debe responder 500 si saveProgress lanza un error no controlado', async () => {
+      const token = signToken({ userId: 'test-progress-500', email: 'error500@utn.edu.ar' });
+
       const spy = vi.spyOn(progressStore, 'saveProgress').mockImplementation(() => {
         throw new Error('Disk write error');
       });
       const res = await request(app)
         .post('/api/progress')
+        .set('Authorization', `Bearer ${token}`)
         .send({ ppsHoras: 50 });
       expect(res.status).toBe(500);
       expect(res.body.error).toBe('No se pudo guardar el progreso.');
       spy.mockRestore();
     });
 
-    it('debe permitir guardar progreso y luego resetearlo para usuario anónimo y autenticado', async () => {
-      // Registro de usuario
-      const reg = await request(app)
-        .post('/api/auth/register')
-        .send({ email: 'autenticado@utn.edu.ar', password: 'claveSegura123' });
-      const token = reg.body.token;
+    it('debe permitir guardar progreso y luego resetearlo para usuario autenticado', async () => {
+      const token = signToken({ userId: 'test-progress-crud', email: 'autenticado@utn.edu.ar' });
 
-      // Guardar anónimo
-      const saveRes = await request(app)
-        .post('/api/progress')
-        .send({
-          estados: { 1: 'aprobada', 2: 'regular' },
-          estadosElectivas: { 201: 'cursando' },
-          notas: { 1: { nota: 8 } },
-          ppsHoras: 150,
-          perfil: { nombre: 'Juan Alumno', legajo: '12345' },
-          metasExamen: { 1: { materiaId: 1, turnoId: 't1' } }
-        });
-      expect(saveRes.status).toBe(200);
-      expect(saveRes.body.success).toBe(true);
-      expect(saveRes.body.data.estados[1]).toBe('aprobada');
-      expect(saveRes.body.data.perfil.nombre).toBe('Juan Alumno');
-
-      // Guardar autenticado con token
       const saveAuthRes = await request(app)
         .post('/api/progress')
         .set('Authorization', `Bearer ${token}`)
         .send({
-          estados: { 3: 'aprobada' },
-          ppsHoras: 200
+          estados: { 1: 'aprobada', 2: 'regular' },
+          estadosElectivas: { 201: 'cursando' },
+          notas: { 1: { nota: 8 } },
+          ppsHoras: 200,
+          perfil: { nombre: 'Juan Alumno', legajo: '12345' },
+          metasExamen: { 1: { materiaId: 1, turnoId: 't1' } }
         });
       expect(saveAuthRes.status).toBe(200);
-      expect(saveAuthRes.body.data.estados[3]).toBe('aprobada');
+      expect(saveAuthRes.body.success).toBe(true);
+      expect(saveAuthRes.body.data.estados[1]).toBe('aprobada');
+      expect(saveAuthRes.body.data.perfil.nombre).toBe('Juan Alumno');
 
-      // Leer progreso autenticado
       const getAuthRes = await request(app)
         .get('/api/progress')
         .set('Authorization', `Bearer ${token}`);
       expect(getAuthRes.status).toBe(200);
-      expect(getAuthRes.body.estados[3]).toBe('aprobada');
+      expect(getAuthRes.body.estados[1]).toBe('aprobada');
 
-      // Resetear autenticado
       const resetAuthRes = await request(app)
         .post('/api/progress/reset')
         .set('Authorization', `Bearer ${token}`);
       expect(resetAuthRes.status).toBe(200);
       expect(resetAuthRes.body.data.estados).toEqual({});
-
-      // Resetear anónimo
-      const resetRes = await request(app).post('/api/progress/reset');
-      expect(resetRes.status).toBe(200);
-      expect(resetRes.body.data.estados).toEqual({});
-      expect(resetRes.body.data.ppsHoras).toBe(0);
+      expect(resetAuthRes.body.data.ppsHoras).toBe(0);
     });
   });
 

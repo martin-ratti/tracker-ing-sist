@@ -52,14 +52,21 @@ export function getUserProgressPath(userId: string): string {
 }
 
 export async function registerUser(email: string, password: string): Promise<UserRecord> {
-  const store = readUsersStore();
   const normalEmail = email.toLowerCase().trim();
+  const initialStore = readUsersStore();
 
-  if (store.users.some(u => u.email === normalEmail)) {
+  if (initialStore.users.some(u => u.email === normalEmail)) {
     throw new Error('EMAIL_IN_USE');
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
+
+  // Re-leer inmediatamente antes de persistir para evitar perder registros concurrentes
+  const latestStore = readUsersStore();
+  if (latestStore.users.some(u => u.email === normalEmail)) {
+    throw new Error('EMAIL_IN_USE');
+  }
+
   const newUser: UserRecord = {
     id: generateId(),
     email: normalEmail,
@@ -67,8 +74,8 @@ export async function registerUser(email: string, password: string): Promise<Use
     createdAt: new Date().toISOString()
   };
 
-  store.users.push(newUser);
-  writeUsersStore(store);
+  latestStore.users.push(newUser);
+  writeUsersStore(latestStore);
   return newUser;
 }
 
