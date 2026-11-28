@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, RotateCcw, Download, Copy, Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { LOCAL_STORAGE_KEY } from '../../services/api';
 
 export interface ErrorBoundaryProps {
   children: ReactNode;
@@ -59,23 +60,30 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   private handleDownloadBackup = (): void => {
     if (typeof window === 'undefined') return;
     try {
-      const keys = ['tracker_progress', 'tracker_perfil', 'tracker_metas', 'tracker_notas'];
-      const backupData: Record<string, unknown> = {
-        exportedAt: new Date().toISOString(),
-        source: 'ErrorBoundary Emergency Backup',
-        error: this.state.error?.message,
-      };
-
-      for (const k of keys) {
-        const val = localStorage.getItem(k);
-        if (val) {
-          try {
-            backupData[k] = JSON.parse(val);
-          } catch {
-            backupData[k] = val;
+      const rawProgress = localStorage.getItem(LOCAL_STORAGE_KEY);
+      let parsedProgress: Record<string, unknown> = {};
+      if (rawProgress) {
+        try {
+          const parsed: unknown = JSON.parse(rawProgress);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            parsedProgress = parsed as Record<string, unknown>;
+          } else {
+            parsedProgress = { rawLocalProgress: parsed };
           }
+        } catch {
+          parsedProgress = { rawLocalProgress: rawProgress };
         }
       }
+
+      const backupData: Record<string, unknown> = {
+        version: '1.0',
+        exportDate: new Date().toISOString(),
+        exportedAt: new Date().toISOString(),
+        plan: 'Plan 2023 ISI UTN FRRo',
+        source: 'ErrorBoundary Emergency Backup',
+        error: this.state.error?.message,
+        ...parsedProgress,
+      };
 
       const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);

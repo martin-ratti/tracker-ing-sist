@@ -1,9 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import type { EstadoMateria, Materia, Electiva, NotaMateria, ProgresoUsuario, PerfilAlumno, MetaExamen, MetaGlobalizador } from '../types/plan';
-import { MATERIAS_MAP, ELECTIVAS_MAP } from '../data/plan2023';
+import { MATERIAS_MAP, MATERIAS_TRONCALES, ELECTIVAS_MAP } from '../data/plan2023';
 import {
   fetchProgress,
   getLocalProgress,
+  getStoredUser,
+  getStoredAuthProvider,
   persistProgress,
   clearProgress,
   safeSaveProgressToStorage,
@@ -12,19 +14,21 @@ import {
   subscribeSyncStatus,
   forceSyncNow,
   isOwnWriteEcho,
+  isSyncConflictPending,
   type SyncStatus
 } from '../services/api';
 import { decodeProgress } from '../utils/share';
 import { subscribeToUserProgress, onFirebaseAuthStateChanged, isFirebaseConfigured } from '../services/firebase';
-import { 
-  UIContext, 
+import { AUTH_ACTIVATED_EVENT } from './AuthContext';
+import {
+  UIContext,
   UIProvider,
-  useUI, 
-  type UIContextType, 
-  type GridFilterOption, 
-  type ToastAction, 
-  type ToastOptions, 
-  type ToastItem 
+  useUI,
+  type UIContextType,
+  type GridFilterOption,
+  type ToastAction,
+  type ToastOptions,
+  type ToastItem
 } from './UIContext';
 import {
   puedeRegularMateria as checkPuedeRegular,
@@ -62,12 +66,13 @@ export interface AcademicTrackerContextType {
   metasGlobalizador: Record<number, MetaGlobalizador>;
   setMetaGlobalizador: (materiaId: number, meta: MetaGlobalizador) => void;
   removeMetaGlobalizador: (materiaId: number) => void;
+  aprobarGlobalizador: (materiaId: number) => boolean;
   isViewingShared: boolean;
   sharedName: string | null;
   exitSharedMode: () => void;
   importSharedProgress: () => void;
   toggleMateriaEstado: (id: number) => void;
-  setEstadoDirecto: (id: number, estado: EstadoMateria) => void;
+  setEstadoDirecto: (id: number, estado: EstadoMateria) => boolean;
   toggleElectivaEstado: (id: number) => void;
   setNotaMateria: (id: number, nota: NotaMateria) => void;
   puedeRegularMateria: (m: Materia) => boolean;
@@ -79,7 +84,7 @@ export interface AcademicTrackerContextType {
   esElectivaCursable: (e: Electiva) => boolean;
   stats: Stats;
   resetAll: () => void;
-  reloadProgress: () => void;
+  reloadProgress: (localOnly?: boolean) => void;
   syncStatus: SyncStatus;
   syncNowFromCloud: () => Promise<void>;
   exportBackupJson: () => void;
@@ -97,6 +102,79 @@ export interface AcademicTrackerContextType {
 export type TrackerContextType = AcademicTrackerContextType & UIContextType;
 
 const TrackerContext = createContext<AcademicTrackerContextType | undefined>(undefined);
+
+function collectCascadeAffectedNames(
+  materiaId: number,
+  prevEstados: Record<number, EstadoMateria>,
+  prevElectivas: Record<number, EstadoMateria>,
+  nextEstados: Record<number, EstadoMateria>,
+  nextElectivas: Record<number, EstadoMateria>
+): string[] {
+  const afectadas: string[] = [];
+  for (const [k, prevEst] of Object.entries(prevEstados)) {
+    const num = Number(k);
+    if (num !== materiaId && prevEst && prevEst !== 'pendiente' && (nextEstados[num] || 'pendiente') !== prevEst) {
+      const mat = MATERIAS_MAP[num];
+      if (mat) afectadas.push(mat.nombre);
+    }
+  }
+  for (const [k, prevEst] of Object.entries(prevElectivas)) {
+    const num = Number(k);
+    if (prevEst && prevEst !== 'pendiente' && (nextElectivas[num] || 'pendiente') !== prevEst) {
+      const ele = ELECTIVAS_MAP[num];
+      if (ele) afectadas.push(ele.nombre);
+    }
+  }
+  return afectadas;
+}
+
+function formatMissingRequirementsMessage(
+  m: Materia,
+  getEstado: (id: number) => EstadoMateria,
+  includeRendirAprobada: boolean
+): string {
+  const faltaReg = m.reqRegular
+    .filter(c => {
+      const e = getEstado(c);
+      return e !== 'regular' && e !== 'aprobada';
+    })
+    .map(c => MATERIAS_MAP[c]?.nombre || `#${c}`);
+
+  const faltaAprIds = new Set<number>();
+  if (m.reqAprobada === 'TODAS') {
+    MATERIAS_TRONCALES
+      .filter(x => x.id !== m.id && !x.esAdusiSolo && getEstado(x.id) !== 'aprobada')
+      .forEach(x => faltaAprIds.add(x.id));
+  } else {
+    m.reqAprobada
+      .filter(c => getEstado(c) !== 'aprobada')
+      .forEach(c => faltaAprIds.add(c));
+  }
+
+  if (includeRendirAprobada && m.reqRendirAprobada) {
+    if (m.reqRendirAprobada === 'TODAS') {
+      MATERIAS_TRONCALES
+        .filter(x => x.id !== m.id && !x.esAdusiSolo && getEstado(x.id) !== 'aprobada')
+        .forEach(x => faltaAprIds.add(x.id));
+    } else {
+      m.reqRendirAprobada
+        .filter(c => getEstado(c) !== 'aprobada')
+        .forEach(c => faltaAprIds.add(c));
+    }
+  }
+
+  const faltaAprList = Array.from(faltaAprIds);
+  const msgPartes: string[] = [];
+  if (faltaReg.length > 0) msgPartes.push(`Regularizar: ${faltaReg.join(', ')}`);
+  if (faltaAprList.length > 0) {
+    if (faltaAprList.length > 5) {
+      msgPartes.push(`Aprobar ${faltaAprList.length} materias previas requeridas`);
+    } else {
+      msgPartes.push(`Aprobar: ${faltaAprList.map(c => MATERIAS_MAP[c]?.nombre || `#${c}`).join(', ')}`);
+    }
+  }
+  return msgPartes.join(' • ');
+}
 
 const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const initialLocal = useMemo(() => {
@@ -122,10 +200,21 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [isViewingShared, setIsViewingShared] = useState(false);
   const [sharedName, setSharedName] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(() => getSyncStatus());
+  const [firebaseSyncEnabled, setFirebaseSyncEnabled] = useState(() => {
+    if (typeof window === 'undefined' || !isFirebaseConfigured) return false;
+    return Boolean(getStoredUser());
+  });
 
   useEffect(() => {
     return subscribeSyncStatus(setSyncStatus);
   }, []);
+
+  useEffect(() => {
+    if (!isFirebaseConfigured || firebaseSyncEnabled) return;
+    const handleActivated = () => setFirebaseSyncEnabled(true);
+    window.addEventListener(AUTH_ACTIVATED_EVENT, handleActivated);
+    return () => window.removeEventListener(AUTH_ACTIVATED_EVENT, handleActivated);
+  }, [firebaseSyncEnabled]);
 
   const ui = useContext(UIContext);
   const showToast = useCallback((
@@ -147,6 +236,9 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (decoded) {
           setEstados(decoded.estados);
           setEstadosElectivas(decoded.estadosElectivas);
+          setNotas({});
+          setMetasExamenState({});
+          setMetasGlobalizadorState({});
           setPerfilState(decoded.perfil);
           setPpsHorasState(decoded.ppsHoras);
           setIsViewingShared(true);
@@ -175,8 +267,12 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   // Cargar estado inicial o al refrescar
-  const reloadProgress = useCallback(() => {
+  const reloadProgress = useCallback((localOnly = false) => {
     if (window.location.hash.startsWith('#share=')) return;
+    if (localOnly) {
+      applyProgressToState(getLocalProgress());
+      return;
+    }
     fetchProgress()
       .then((data: ProgresoUsuario) => {
         applyProgressToState(data);
@@ -207,20 +303,40 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [reloadProgress]);
 
   const importSharedProgress = useCallback(() => {
-    void persistProgress({ estados, estadosElectivas, perfil, ppsHoras });
+    const importedData: ProgresoUsuario = {
+      estados,
+      estadosElectivas,
+      notas: {},
+      ppsHoras,
+      perfil,
+      metasExamen: {},
+      metasGlobalizador: {}
+    };
+    setNotas({});
+    setMetasExamenState({});
+    setMetasGlobalizadorState({});
+    void persistProgress(importedData);
     window.location.hash = '';
     setIsViewingShared(false);
     setSharedName(null);
     showToast('✅ Progreso importado a tu cuenta', 'success');
   }, [estados, estadosElectivas, perfil, ppsHoras, showToast]);
 
+  // Carga inicial sin duplicar lectura Firestore cuando ya hay sesión Firebase (la cubre onSnapshot)
   useEffect(() => {
-    reloadProgress();
-  }, [reloadProgress]);
+    const hasFirebaseSession = isFirebaseConfigured && Boolean(getStoredUser()) && getStoredAuthProvider() !== 'backend';
+    if (hasFirebaseSession) return;
+    if (window.location.hash.startsWith('#share=')) return;
+    fetchProgress()
+      .then((data: ProgresoUsuario) => {
+        applyProgressToState(data);
+      })
+      .catch(err => console.error('Error al cargar progreso:', err));
+  }, [applyProgressToState]);
 
-  // Sincronización en tiempo real con Firestore
+  // Sincronización en tiempo real con Firestore (se activa solo si hay sesión Firebase previa o el usuario abre Auth)
   useEffect(() => {
-    if (!isFirebaseConfigured) return;
+    if (!isFirebaseConfigured || !firebaseSyncEnabled) return;
 
     let unsubscribeSnapshot: (() => void) | null = null;
     const unsubscribeAuth = onFirebaseAuthStateChanged((fbUser) => {
@@ -232,6 +348,7 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (fbUser) {
         unsubscribeSnapshot = subscribeToUserProgress(fbUser.uid, (data) => {
           if (window.location.hash.startsWith('#share=')) return;
+          if (typeof isSyncConflictPending === 'function' && isSyncConflictPending()) return;
           if (data) {
             if (typeof isOwnWriteEcho === 'function' && isOwnWriteEcho(data)) {
               return;
@@ -248,7 +365,7 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       unsubscribeAuth();
       if (unsubscribeSnapshot) unsubscribeSnapshot();
     };
-  }, [applyProgressToState]);
+  }, [applyProgressToState, firebaseSyncEnabled]);
 
   const [cascadeConfirmDialog, setCascadeConfirmDialog] = useState<{
     isOpen: boolean;
@@ -275,18 +392,31 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const puedeRegularElectiva = useCallback((e: Electiva): boolean => checkPuedeRegularElectiva(e, getEstado), [getEstado]);
   const esElectivaCursable = useCallback((e: Electiva): boolean => checkEsElectivaCursable(e, getEstadoElectiva, getEstado), [getEstadoElectiva, getEstado]);
 
-  const executeResetToPendiente = useCallback((mId: number, mNombre: string, customToastMsg?: string) => {
+  const notifySharedReadOnly = useCallback(() => {
+    showToast('⚠️ Estás en modo de solo lectura del progreso compartido', 'warning');
+  }, [showToast]);
+
+  const executeCascadeTransition = useCallback((
+    mId: number,
+    mNombre: string,
+    targetEstado: EstadoMateria,
+    customToastMsg?: string
+  ) => {
     const prevEstados = { ...estados };
     const prevElectivas = { ...estadosElectivas };
 
-    const nextTemp = { ...estados, [mId]: 'pendiente' as EstadoMateria };
+    const nextTemp = { ...estados, [mId]: targetEstado };
     const cascaded = applyCascade(nextTemp, estadosElectivas);
 
     setEstados(cascaded.newEstados);
     setEstadosElectivas(cascaded.newElectivas);
     void persistProgress({ estados: cascaded.newEstados, estadosElectivas: cascaded.newElectivas, notas, ppsHoras });
 
-    const toastMsg = customToastMsg || `⚪ ${mNombre} reseteada a PENDIENTE`;
+    const toastMsg = customToastMsg || (
+      targetEstado === 'pendiente'
+        ? `⚪ ${mNombre} reseteada a PENDIENTE`
+        : `🟡 ${mNombre} pasada a REGULAR (correlativas ajustadas)`
+    );
 
     showToast(toastMsg, {
       variant: 'info',
@@ -302,25 +432,15 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   }, [estados, estadosElectivas, notas, ppsHoras, showToast]);
 
-  const requestResetToPendiente = useCallback((mId: number, mNombre: string, customToastMsg?: string) => {
-    const nextTemp = { ...estados, [mId]: 'pendiente' as EstadoMateria };
+  const requestCascadeTransition = useCallback((
+    mId: number,
+    mNombre: string,
+    targetEstado: EstadoMateria,
+    customToastMsg?: string
+  ) => {
+    const nextTemp = { ...estados, [mId]: targetEstado };
     const cascaded = applyCascade(nextTemp, estadosElectivas);
-
-    const afectadas: string[] = [];
-    for (const [k, v] of Object.entries(estados)) {
-      const num = Number(k);
-      if (num !== mId && v !== 'pendiente' && cascaded.newEstados[num] === 'pendiente') {
-        const mat = MATERIAS_MAP[num];
-        if (mat) afectadas.push(mat.nombre);
-      }
-    }
-    for (const [k, v] of Object.entries(estadosElectivas)) {
-      const num = Number(k);
-      if (v !== 'pendiente' && cascaded.newElectivas[num] === 'pendiente') {
-        const ele = ELECTIVAS_MAP[num];
-        if (ele) afectadas.push(ele.nombre);
-      }
-    }
+    const afectadas = collectCascadeAffectedNames(mId, estados, estadosElectivas, cascaded.newEstados, cascaded.newElectivas);
 
     if (afectadas.length > 3) {
       setCascadeConfirmDialog({
@@ -328,17 +448,22 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         materiaNombre: mNombre,
         totalAfectadas: afectadas.length,
         materiasAfectadas: afectadas,
-        onConfirm: () => executeResetToPendiente(mId, mNombre, customToastMsg)
+        onConfirm: () => executeCascadeTransition(mId, mNombre, targetEstado, customToastMsg)
       });
+    } else if (targetEstado === 'pendiente' || afectadas.length > 0) {
+      executeCascadeTransition(mId, mNombre, targetEstado, customToastMsg);
     } else {
-      executeResetToPendiente(mId, mNombre, customToastMsg);
+      setEstados(cascaded.newEstados);
+      setEstadosElectivas(cascaded.newElectivas);
+      void persistProgress({ estados: cascaded.newEstados, estadosElectivas: cascaded.newElectivas, notas, ppsHoras });
+      showToast(`🟡 ${mNombre} marcada como REGULAR`);
     }
-  }, [estados, estadosElectivas, executeResetToPendiente]);
+  }, [estados, estadosElectivas, notas, ppsHoras, executeCascadeTransition, showToast]);
 
   // Alternar estado de una materia
   const toggleMateriaEstado = useCallback((id: number) => {
     if (isViewingShared) {
-      showToast('⚠️ Estás en modo de solo lectura del progreso compartido', 'warning');
+      notifySharedReadOnly();
       return;
     }
     const m = MATERIAS_MAP[id];
@@ -347,23 +472,7 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     if (actual === 'pendiente') {
       if (!puedeRegularMateria(m)) {
-        const faltaReg = m.reqRegular
-          .filter(c => {
-            const e = getEstado(c);
-            return e !== 'regular' && e !== 'aprobada';
-          })
-          .map(c => MATERIAS_MAP[c]?.nombre || `#${c}`);
-
-        const faltaApr = m.reqAprobada === 'TODAS'
-          ? ['Todas las materias restantes']
-          : m.reqAprobada
-              .filter(c => getEstado(c) !== 'aprobada')
-              .map(c => MATERIAS_MAP[c]?.nombre || `#${c}`);
-
-        const msgPartes: string[] = [];
-        if (faltaReg.length > 0) msgPartes.push(`Regularizar: ${faltaReg.join(', ')}`);
-        if (faltaApr.length > 0) msgPartes.push(`Aprobar: ${faltaApr.join(', ')}`);
-        showToast(msgPartes.join(' • '));
+        showToast(formatMissingRequirementsMessage(m, getEstado, false));
         return;
       }
       const nextEstados = { ...estados, [id]: 'regular' as EstadoMateria };
@@ -372,7 +481,8 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       showToast(`🟡 ${m.nombre} marcada como REGULAR`);
     } else if (actual === 'regular') {
       if (!puedeAprobarMateria(m)) {
-        showToast(`⚠️ No cumples con los requisitos previos para aprobar ${m.nombre}`);
+        const msg = formatMissingRequirementsMessage(m, getEstado, true);
+        showToast(`⚠️ No cumples con los requisitos previos para aprobar ${m.nombre}${msg ? ` (${msg})` : ''}`);
         return;
       }
       const nextEstados = { ...estados, [id]: 'aprobada' as EstadoMateria };
@@ -380,50 +490,39 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       void persistProgress({ estados: nextEstados, estadosElectivas });
       showToast(`🟢 ${m.nombre} marcada como APROBADA`, { variant: 'success' });
     } else {
-      requestResetToPendiente(id, m.nombre);
+      requestCascadeTransition(id, m.nombre, 'pendiente');
     }
-  }, [estados, estadosElectivas, getEstado, puedeRegularMateria, puedeAprobarMateria, showToast, isViewingShared, requestResetToPendiente]);
+  }, [estados, estadosElectivas, getEstado, puedeRegularMateria, puedeAprobarMateria, showToast, isViewingShared, notifySharedReadOnly, requestCascadeTransition]);
 
   // Establecer un estado directo sin ciclo toggle
-  const setEstadoDirecto = useCallback((id: number, estado: EstadoMateria) => {
+  const setEstadoDirecto = useCallback((id: number, estado: EstadoMateria): boolean => {
     if (isViewingShared) {
-      showToast('⚠️ Estás en modo de solo lectura del progreso compartido', 'warning');
-      return;
+      notifySharedReadOnly();
+      return false;
     }
     const m = MATERIAS_MAP[id];
-    if (!m) return;
+    if (!m) return false;
+    const prevEstado = getEstado(id);
 
     if (estado === 'regular' && !puedeRegularMateria(m)) {
       showToast(`⚠️ No cumples las correlativas para regularizar ${m.nombre}`);
-      return;
+      return false;
     }
 
-    if (estado === 'aprobada') {
-      if (!puedeAprobarMateria(m)) {
-        const faltaReg = m.reqRegular
-          .filter(c => {
-            const e = getEstado(c);
-            return e !== 'regular' && e !== 'aprobada';
-          })
-          .map(c => MATERIAS_MAP[c]?.nombre || `#${c}`);
-
-        const faltaApr = m.reqAprobada === 'TODAS'
-          ? ['Todas las materias restantes']
-          : m.reqAprobada
-              .filter(c => getEstado(c) !== 'aprobada')
-              .map(c => MATERIAS_MAP[c]?.nombre || `#${c}`);
-
-        const msgPartes: string[] = [];
-        if (faltaReg.length > 0) msgPartes.push(`Regularizar: ${faltaReg.join(', ')}`);
-        if (faltaApr.length > 0) msgPartes.push(`Aprobar: ${faltaApr.join(', ')}`);
-        showToast(`⚠️ No cumples con los requisitos para cursar/aprobar ${m.nombre}${msgPartes.length ? ` (${msgPartes.join(' • ')})` : ''}`);
-        return;
-      }
+    if (estado === 'aprobada' && !puedeAprobarMateria(m)) {
+      const msg = formatMissingRequirementsMessage(m, getEstado, true);
+      showToast(`⚠️ No cumples con los requisitos para aprobar ${m.nombre}${msg ? ` (${msg})` : ''}`);
+      return false;
     }
 
     if (estado === 'pendiente') {
-      requestResetToPendiente(id, m.nombre);
-      return;
+      requestCascadeTransition(id, m.nombre, 'pendiente');
+      return true;
+    }
+
+    if (estado === 'regular' && prevEstado === 'aprobada') {
+      requestCascadeTransition(id, m.nombre, 'regular');
+      return true;
     }
 
     const nextEstados = { ...estados, [id]: estado };
@@ -437,19 +536,20 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } else if (estado === 'aprobada') {
       showToast(`🟢 ${m.nombre} marcada como APROBADA`, { variant: 'success' });
     }
-  }, [estados, estadosElectivas, notas, ppsHoras, getEstado, puedeRegularMateria, puedeAprobarMateria, showToast, isViewingShared, requestResetToPendiente]);
+    return true;
+  }, [estados, estadosElectivas, notas, ppsHoras, getEstado, puedeRegularMateria, puedeAprobarMateria, showToast, isViewingShared, notifySharedReadOnly, requestCascadeTransition]);
 
   // Alternar estado de una electiva
   const toggleElectivaEstado = useCallback((id: number) => {
     if (isViewingShared) {
-      showToast('⚠️ Estás en modo de solo lectura del progreso compartido', 'warning');
+      notifySharedReadOnly();
       return;
     }
     const e = ELECTIVAS_MAP[id];
     if (!e) return;
     const actual = getEstadoElectiva(id);
 
-    let nextElectivas = { ...estadosElectivas };
+    const nextElectivas = { ...estadosElectivas };
 
     if (actual === 'pendiente') {
       if (!puedeRegularElectiva(e)) {
@@ -482,9 +582,13 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     setEstadosElectivas(nextElectivas);
     void persistProgress({ estadosElectivas: nextElectivas });
-  }, [estadosElectivas, getEstadoElectiva, puedeRegularElectiva, getEstado, showToast, isViewingShared]);
+  }, [estadosElectivas, getEstadoElectiva, puedeRegularElectiva, getEstado, showToast, isViewingShared, notifySharedReadOnly]);
 
   const setNotaMateria = useCallback((id: number, notaData: NotaMateria) => {
+    if (isViewingShared) {
+      notifySharedReadOnly();
+      return;
+    }
     setNotas(prev => {
       const next = { ...prev };
       if (notaData.nota === undefined || isNaN(notaData.nota)) {
@@ -495,28 +599,44 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       void persistProgress({ notas: next });
       return next;
     });
-  }, []);
+  }, [isViewingShared, notifySharedReadOnly]);
 
   const setPpsHoras = useCallback((hs: number) => {
+    if (isViewingShared) {
+      notifySharedReadOnly();
+      return;
+    }
     setPpsHorasState(hs);
     void persistProgress({ ppsHoras: hs });
-  }, []);
+  }, [isViewingShared, notifySharedReadOnly]);
 
   const setPerfil = useCallback((p: PerfilAlumno) => {
+    if (isViewingShared) {
+      notifySharedReadOnly();
+      return;
+    }
     setPerfilState(p);
     void persistProgress({ perfil: p });
-  }, []);
+  }, [isViewingShared, notifySharedReadOnly]);
 
   const setMetaExamen = useCallback((materiaId: number, meta: MetaExamen) => {
+    if (isViewingShared) {
+      notifySharedReadOnly();
+      return;
+    }
     setMetasExamenState(prev => {
       const next = { ...prev, [materiaId]: meta };
       void persistProgress({ metasExamen: next });
       return next;
     });
     showToast(`🎯 Meta agendada: ${meta.turnoNombre}`);
-  }, [showToast]);
+  }, [isViewingShared, notifySharedReadOnly, showToast]);
 
   const removeMetaExamen = useCallback((materiaId: number) => {
+    if (isViewingShared) {
+      notifySharedReadOnly();
+      return;
+    }
     const prevMeta = metasExamen[materiaId];
     const mat = MATERIAS_MAP[materiaId];
     const nombreMat = mat ? mat.nombre : `#${materiaId}`;
@@ -546,9 +666,13 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } else {
       showToast('Meta de examen eliminada');
     }
-  }, [metasExamen, showToast]);
+  }, [isViewingShared, notifySharedReadOnly, metasExamen, showToast]);
 
   const setMetaGlobalizador = useCallback((materiaId: number, meta: MetaGlobalizador) => {
+    if (isViewingShared) {
+      notifySharedReadOnly();
+      return;
+    }
     setMetasGlobalizadorState(prev => {
       const next = { ...prev, [materiaId]: meta };
       void persistProgress({ metasGlobalizador: next });
@@ -556,9 +680,13 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
     const mat = MATERIAS_MAP[materiaId];
     showToast(`📅 Meta de globalizador agendada para ${mat?.nombre || `#${materiaId}`}`);
-  }, [showToast]);
+  }, [isViewingShared, notifySharedReadOnly, showToast]);
 
   const removeMetaGlobalizador = useCallback((materiaId: number) => {
+    if (isViewingShared) {
+      notifySharedReadOnly();
+      return;
+    }
     const prevMeta = metasGlobalizador[materiaId];
     const mat = MATERIAS_MAP[materiaId];
     const nombreMat = mat ? mat.nombre : `#${materiaId}`;
@@ -588,9 +716,46 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } else {
       showToast('Meta de globalizador eliminada');
     }
-  }, [metasGlobalizador, showToast]);
+  }, [isViewingShared, notifySharedReadOnly, metasGlobalizador, showToast]);
+
+  const aprobarGlobalizador = useCallback((materiaId: number): boolean => {
+    if (isViewingShared) {
+      notifySharedReadOnly();
+      return false;
+    }
+    const m = MATERIAS_MAP[materiaId];
+    if (!m) return false;
+    if (!puedeRegularMateria(m)) {
+      showToast(`⚠️ No cumples las correlativas para regularizar ${m.nombre}`);
+      return false;
+    }
+
+    const nextEstados = { ...estados, [materiaId]: 'regular' as EstadoMateria };
+    const cascaded = applyCascade(nextEstados, estadosElectivas);
+    const nextGlob = { ...metasGlobalizador };
+    delete nextGlob[materiaId];
+
+    setEstados(cascaded.newEstados);
+    setEstadosElectivas(cascaded.newElectivas);
+    setMetasGlobalizadorState(nextGlob);
+
+    void persistProgress({
+      estados: cascaded.newEstados,
+      estadosElectivas: cascaded.newElectivas,
+      metasGlobalizador: nextGlob,
+      notas,
+      ppsHoras
+    });
+
+    showToast(`🎉 ¡Felicitaciones! "${m.nombre}" pasada a Regular`, 'success');
+    return true;
+  }, [isViewingShared, notifySharedReadOnly, puedeRegularMateria, estados, estadosElectivas, metasGlobalizador, notas, ppsHoras, showToast]);
 
   const resetAll = useCallback(() => {
+    if (isViewingShared) {
+      notifySharedReadOnly();
+      return;
+    }
     setEstados({});
     setEstadosElectivas({});
     setNotas({});
@@ -600,7 +765,7 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setMetasGlobalizadorState({});
     void clearProgress();
     showToast('Plan reseteado por completo.');
-  }, [showToast]);
+  }, [isViewingShared, notifySharedReadOnly, showToast]);
 
   // Cálculo de estadísticas académicas delegado
   const stats: Stats = useMemo(() => {
@@ -610,9 +775,10 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       notas,
       ppsHoras,
       metasExamen,
-      esMateriaCursable
+      esMateriaCursable,
+      metasGlobalizador
     );
-  }, [estados, estadosElectivas, notas, ppsHoras, metasExamen, esMateriaCursable]);
+  }, [estados, estadosElectivas, notas, ppsHoras, metasExamen, esMateriaCursable, metasGlobalizador]);
 
   const exportBackupJson = useCallback(() => {
     downloadBackupJson(estados, estadosElectivas, notas, ppsHoras, perfil, metasExamen, metasGlobalizador);
@@ -620,9 +786,13 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [estados, estadosElectivas, notas, ppsHoras, perfil, metasExamen, metasGlobalizador, showToast]);
 
   const importBackupJson = useCallback((jsonStr: string): boolean => {
+    if (isViewingShared) {
+      notifySharedReadOnly();
+      return false;
+    }
     const data = parseBackupJson(jsonStr);
     if (!data) {
-      showToast('❌ Error al procesar el archivo JSON', 'error');
+      showToast('❌ El archivo seleccionado no tiene un formato válido', 'error');
       return false;
     }
 
@@ -652,52 +822,95 @@ const AcademicTrackerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       metasGlobalizador: newMetasGlobalizador
     });
 
-    showToast('✅ ¡Progreso restaurado correctamente!', 'success');
+    const aprCount = Object.values(newEstados).filter(val => val === 'aprobada').length;
+    const regCount = Object.values(newEstados).filter(val => val === 'regular').length;
+    const metaCount = Object.keys(newMetas).length + Object.keys(newMetasGlobalizador).length;
+    showToast(`✅ Restauradas con éxito: ${aprCount} aprobadas, ${regCount} regulares y ${metaCount} metas`, 'success');
     return true;
-  }, [estados, estadosElectivas, notas, ppsHoras, perfil, metasExamen, metasGlobalizador, showToast]);
+  }, [isViewingShared, notifySharedReadOnly, estados, estadosElectivas, notas, ppsHoras, perfil, metasExamen, metasGlobalizador, showToast]);
+
+  const value = useMemo<AcademicTrackerContextType>(() => ({
+    estados,
+    estadosElectivas,
+    notas,
+    ppsHoras,
+    setPpsHoras,
+    perfil,
+    setPerfil,
+    metasExamen,
+    setMetaExamen,
+    removeMetaExamen,
+    metasGlobalizador,
+    setMetaGlobalizador,
+    removeMetaGlobalizador,
+    aprobarGlobalizador,
+    isViewingShared,
+    sharedName,
+    exitSharedMode,
+    importSharedProgress,
+    toggleMateriaEstado,
+    setEstadoDirecto,
+    toggleElectivaEstado,
+    setNotaMateria,
+    puedeRegularMateria,
+    puedeAprobarMateria,
+    puedeRendirFinal,
+    esMateriaCursable,
+    esMateriaRendible,
+    puedeRegularElectiva,
+    esElectivaCursable,
+    stats,
+    resetAll,
+    reloadProgress,
+    syncStatus,
+    syncNowFromCloud,
+    exportBackupJson,
+    importBackupJson,
+    cascadeConfirmDialog,
+    closeCascadeConfirmDialog
+  }), [
+    estados,
+    estadosElectivas,
+    notas,
+    ppsHoras,
+    setPpsHoras,
+    perfil,
+    setPerfil,
+    metasExamen,
+    setMetaExamen,
+    removeMetaExamen,
+    metasGlobalizador,
+    setMetaGlobalizador,
+    removeMetaGlobalizador,
+    aprobarGlobalizador,
+    isViewingShared,
+    sharedName,
+    exitSharedMode,
+    importSharedProgress,
+    toggleMateriaEstado,
+    setEstadoDirecto,
+    toggleElectivaEstado,
+    setNotaMateria,
+    puedeRegularMateria,
+    puedeAprobarMateria,
+    puedeRendirFinal,
+    esMateriaCursable,
+    esMateriaRendible,
+    puedeRegularElectiva,
+    esElectivaCursable,
+    stats,
+    resetAll,
+    reloadProgress,
+    syncStatus,
+    syncNowFromCloud,
+    exportBackupJson,
+    importBackupJson,
+    cascadeConfirmDialog,
+    closeCascadeConfirmDialog
+  ]);
 
   return (
-    <TrackerContext.Provider
-      value={{
-        estados,
-        estadosElectivas,
-        notas,
-        ppsHoras,
-        setPpsHoras,
-        perfil,
-        setPerfil,
-        metasExamen,
-        setMetaExamen,
-        removeMetaExamen,
-        metasGlobalizador,
-        setMetaGlobalizador,
-        removeMetaGlobalizador,
-        isViewingShared,
-        sharedName,
-        exitSharedMode,
-        importSharedProgress,
-        toggleMateriaEstado,
-        setEstadoDirecto,
-        toggleElectivaEstado,
-        setNotaMateria,
-        puedeRegularMateria,
-        puedeAprobarMateria,
-        puedeRendirFinal,
-        esMateriaCursable,
-        esMateriaRendible,
-        puedeRegularElectiva,
-        esElectivaCursable,
-        stats,
-        resetAll,
-        reloadProgress,
-        syncStatus,
-        syncNowFromCloud,
-        exportBackupJson,
-        importBackupJson,
-        cascadeConfirmDialog,
-        closeCascadeConfirmDialog
-      }}
-    >
+    <TrackerContext.Provider value={value}>
       {children}
     </TrackerContext.Provider>
   );
@@ -732,5 +945,5 @@ export function useTracker(): TrackerContextType {
   if (!ui) {
     throw new Error('useTracker debe usarse dentro de un TrackerProvider');
   }
-  return { ...ui, ...tracker };
+  return useMemo(() => ({ ...ui, ...tracker }), [ui, tracker]);
 }

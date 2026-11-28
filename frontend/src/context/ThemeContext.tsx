@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 
 export type ThemeId = 'cyber' | 'synthwave' | 'matrix' | 'sunset' | 'frost';
 export type ColorMode = 'dark' | 'light';
@@ -192,7 +192,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return 'dark';
   });
 
-  const applyDomTheme = (nextTheme: ThemeId, nextMode: ColorMode) => {
+  const applyDomTheme = useCallback((nextTheme: ThemeId, nextMode: ColorMode) => {
     document.documentElement.setAttribute('data-theme', nextTheme);
     document.documentElement.setAttribute('data-mode', nextMode);
     document.documentElement.classList.toggle('dark', nextMode === 'dark');
@@ -200,27 +200,27 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (colorSchemeMeta) {
       colorSchemeMeta.setAttribute('content', nextMode);
     }
-  };
+  }, []);
 
-  const setTheme = (newTheme: ThemeId) => {
+  const setTheme = useCallback((newTheme: ThemeId) => {
     setThemeState(newTheme);
     localStorage.setItem(THEME_STORAGE_KEY, newTheme);
     document.documentElement.setAttribute('data-theme', newTheme);
-  };
+  }, []);
 
-  const setColorMode = (newMode: ColorMode) => {
+  const setColorMode = useCallback((newMode: ColorMode) => {
     setColorModeState(newMode);
     localStorage.setItem(MODE_STORAGE_KEY, newMode);
     applyDomTheme(theme, newMode);
-  };
+  }, [applyDomTheme, theme]);
 
-  const toggleColorMode = () => {
+  const toggleColorMode = useCallback(() => {
     setColorMode(colorMode === 'dark' ? 'light' : 'dark');
-  };
+  }, [colorMode, setColorMode]);
 
   useEffect(() => {
     applyDomTheme(theme, colorMode);
-  }, [theme, colorMode]);
+  }, [applyDomTheme, theme, colorMode]);
 
   useEffect(() => {
     const handleStorageSync = (e: StorageEvent) => {
@@ -243,17 +243,17 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, [theme, colorMode]);
 
+  const value = useMemo<ThemeContextType>(() => ({
+    theme,
+    setTheme,
+    colorMode,
+    setColorMode,
+    toggleColorMode,
+    themeConfig: activeThemeConfig
+  }), [theme, setTheme, colorMode, setColorMode, toggleColorMode, activeThemeConfig]);
+
   return (
-    <ThemeContext.Provider
-      value={{
-        theme,
-        setTheme,
-        colorMode,
-        setColorMode,
-        toggleColorMode,
-        themeConfig: activeThemeConfig
-      }}
-    >
+    <ThemeContext.Provider value={value}>
       {children}
     </ThemeContext.Provider>
   );

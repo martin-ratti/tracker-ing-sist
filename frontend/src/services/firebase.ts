@@ -1,26 +1,9 @@
-import { initializeApp, getApps } from 'firebase/app';
-import { 
-  getAuth, 
-  signInWithEmailAndPassword, 
-  createUserWithEmailAndPassword, 
-  signInWithPopup, 
-  GoogleAuthProvider, 
-  signOut, 
-  onAuthStateChanged,
-  type User
+import type {
+  Auth,
+  GoogleAuthProvider,
+  User
 } from 'firebase/auth';
-import { 
-  getFirestore, 
-  initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
-  doc, 
-  getDoc, 
-  getDocFromServer,
-  setDoc, 
-  onSnapshot,
-  waitForPendingWrites
-} from 'firebase/firestore';
+import type { Firestore } from 'firebase/firestore';
 import type { Analytics } from 'firebase/analytics';
 import type { ProgresoUsuario } from '../types/plan';
 
@@ -37,50 +20,94 @@ const firebaseConfig = {
 
 // Verifica si las credenciales mínimas de Firebase están presentes
 export const isFirebaseConfigured = Boolean(
-  firebaseConfig.apiKey && 
+  firebaseConfig.apiKey &&
   firebaseConfig.apiKey !== 'AIzaSy_REPLACE_WITH_YOUR_KEY' &&
   firebaseConfig.projectId
 );
 
-const { auth, db, googleProvider } = (() => {
-  if (!isFirebaseConfigured) {
-    console.info('ℹ️ Firebase no configurado: la aplicación funcionará en modo Local/Offline. Para habilitar la nube, crea un archivo .env con tus credenciales de Firebase.');
-    return { auth: null, db: null, googleProvider: null };
-  }
-  try {
-    const appInst = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
-    const authInst = getAuth(appInst);
-    let dbInst;
-    try {
-      dbInst = initializeFirestore(appInst, {
-        localCache: persistentLocalCache({
-          tabManager: persistentMultipleTabManager()
-        })
-      });
-    } catch {
-      dbInst = getFirestore(appInst);
-    }
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
-    return { auth: authInst, db: dbInst, googleProvider: provider };
-  } catch (err) {
-    console.warn('⚠️ Error al inicializar Firebase SDK:', err);
-    return { auth: null, db: null, googleProvider: null };
-  }
-})();
-
+let auth: Auth | null = null;
+let db: Firestore | null = null;
 const analytics: Analytics | null = null;
+let googleProvider: GoogleAuthProvider | null = null;
 
 export { auth, db, analytics, googleProvider };
+
+interface LoadedFirebaseModules {
+  authMod: typeof import('firebase/auth');
+  firestoreMod: typeof import('firebase/firestore');
+  auth: Auth;
+  db: Firestore;
+  googleProvider: GoogleAuthProvider;
+}
+
+let sdkPromise: Promise<LoadedFirebaseModules | null> | null = null;
+
+async function loadFirebaseSdk(): Promise<LoadedFirebaseModules | null> {
+  if (!isFirebaseConfigured) {
+    return null;
+  }
+  if (!sdkPromise) {
+    sdkPromise = (async () => {
+      try {
+        const [appMod, authMod, firestoreMod] = await Promise.all([
+          import('firebase/app'),
+          import('firebase/auth'),
+          import('firebase/firestore')
+        ]);
+
+        const appInst = appMod.getApps().length === 0
+          ? appMod.initializeApp(firebaseConfig)
+          : appMod.getApps()[0];
+
+        const authInst = authMod.getAuth(appInst);
+        let dbInst: Firestore;
+        try {
+          dbInst = firestoreMod.initializeFirestore(appInst, {
+            localCache: firestoreMod.persistentLocalCache({
+              tabManager: firestoreMod.persistentMultipleTabManager()
+            })
+          });
+        } catch {
+          dbInst = firestoreMod.getFirestore(appInst);
+        }
+
+        const provider = new authMod.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+
+        auth = authInst;
+        db = dbInst;
+        googleProvider = provider;
+
+        return {
+          authMod,
+          firestoreMod,
+          auth: authInst,
+          db: dbInst,
+          googleProvider: provider
+        };
+      } catch (err) {
+        console.warn('⚠️ Error al inicializar Firebase SDK:', err);
+        sdkPromise = null;
+        return null;
+      }
+    })();
+  }
+  return sdkPromise;
+}
+
+export function getCurrentFirebaseUid(): string | null {
+  return auth?.currentUser?.uid ?? null;
+}
 
 /**
  * Autenticación con Google (Popup)
  */
 export async function signInWithGoogle(): Promise<User> {
-  if (!auth || !googleProvider) {
+  const sdk = await loadFirebaseSdk();
+  if (!sdk) {
     throw new Error('Firebase Auth no está configurado. Configura las variables VITE_FIREBASE_* en .env');
   }
-  const result = await signInWithPopup(auth, googleProvider);
+  const result = await sdk.authMod.signInWithPopup(sdk.auth, sdk.googleProvider);
   return result.user;
 }
 
@@ -88,10 +115,11 @@ export async function signInWithGoogle(): Promise<User> {
  * Autenticación con Email y Contraseña
  */
 export async function signInWithEmail(email: string, pass: string): Promise<User> {
-  if (!auth) {
+  const sdk = await loadFirebaseSdk();
+  if (!sdk) {
     throw new Error('Firebase Auth no está configurado.');
   }
-  const result = await signInWithEmailAndPassword(auth, email, pass);
+  const result = await sdk.authMod.signInWithEmailAndPassword(sdk.auth, email, pass);
   return result.user;
 }
 
@@ -99,10 +127,11 @@ export async function signInWithEmail(email: string, pass: string): Promise<User
  * Registro con Email y Contraseña
  */
 export async function signUpWithEmail(email: string, pass: string): Promise<User> {
-  if (!auth) {
+  const sdk = await loadFirebaseSdk();
+  if (!sdk) {
     throw new Error('Firebase Auth no está configurado.');
   }
-  const result = await createUserWithEmailAndPassword(auth, email, pass);
+  const result = await sdk.authMod.createUserWithEmailAndPassword(sdk.auth, email, pass);
   return result.user;
 }
 
@@ -110,20 +139,54 @@ export async function signUpWithEmail(email: string, pass: string): Promise<User
  * Cierre de sesión en Firebase
  */
 export async function signOutFirebase(): Promise<void> {
-  if (auth) {
-    await signOut(auth);
+  const sdk = await loadFirebaseSdk();
+  if (sdk) {
+    await sdk.authMod.signOut(sdk.auth);
   }
 }
 
+type AuthListener = (user: User | null) => void;
+const authListeners = new Set<AuthListener>();
+let firebaseAuthUnsubscribe: (() => void) | null = null;
+let authResolvedOnce = false;
+let lastAuthUser: User | null = null;
+
+function ensureAuthHubSubscribed(): void {
+  if (firebaseAuthUnsubscribe || !isFirebaseConfigured) return;
+  void loadFirebaseSdk().then((sdk) => {
+    if (!sdk || authListeners.size === 0 || firebaseAuthUnsubscribe) return;
+    firebaseAuthUnsubscribe = sdk.authMod.onAuthStateChanged(sdk.auth, (fbUser) => {
+      authResolvedOnce = true;
+      lastAuthUser = fbUser;
+      authListeners.forEach((listener) => listener(fbUser));
+    });
+  });
+}
+
 /**
- * Escucha cambios en el estado de autenticación
+ * Escucha cambios en el estado de autenticación compartiendo una única suscripción real de Firebase Auth
  */
 export function onFirebaseAuthStateChanged(callback: (user: User | null) => void): () => void {
-  if (!auth) {
+  if (!isFirebaseConfigured) {
     callback(null);
     return () => {};
   }
-  return onAuthStateChanged(auth, callback);
+
+  authListeners.add(callback);
+  if (authResolvedOnce) {
+    callback(lastAuthUser);
+  }
+  ensureAuthHubSubscribed();
+
+  return () => {
+    authListeners.delete(callback);
+    if (authListeners.size === 0 && firebaseAuthUnsubscribe) {
+      firebaseAuthUnsubscribe();
+      firebaseAuthUnsubscribe = null;
+      authResolvedOnce = false;
+      lastAuthUser = null;
+    }
+  };
 }
 
 /**
@@ -149,14 +212,15 @@ function sanitizeForFirestore<T>(data: T): T {
  * Guarda o actualiza el progreso del alumno en Firestore
  */
 export async function saveProgressToFirestore(userId: string, progress: ProgresoUsuario): Promise<void> {
-  if (!db) return;
+  const sdk = await loadFirebaseSdk();
+  if (!sdk) return;
   try {
-    const userDocRef = doc(db, 'users', userId);
+    const userDocRef = sdk.firestoreMod.doc(sdk.db, 'users', userId);
     const sanitized = sanitizeForFirestore({
       ...progress,
       actualizadoEn: new Date().toISOString()
     });
-    await setDoc(userDocRef, sanitized);
+    await sdk.firestoreMod.setDoc(userDocRef, sanitized);
   } catch (error) {
     console.error('Error al persistir progreso en Firestore:', error);
     throw error;
@@ -167,10 +231,11 @@ export async function saveProgressToFirestore(userId: string, progress: Progreso
  * Obtiene el progreso del alumno desde Firestore
  */
 export async function fetchProgressFromFirestore(userId: string): Promise<ProgresoUsuario | null> {
-  if (!db) return null;
+  const sdk = await loadFirebaseSdk();
+  if (!sdk) return null;
   try {
-    const userDocRef = doc(db, 'users', userId);
-    const docSnap = await getDoc(userDocRef);
+    const userDocRef = sdk.firestoreMod.doc(sdk.db, 'users', userId);
+    const docSnap = await sdk.firestoreMod.getDoc(userDocRef);
     if (docSnap.exists()) {
       return docSnap.data() as ProgresoUsuario;
     }
@@ -185,17 +250,18 @@ export async function fetchProgressFromFirestore(userId: string): Promise<Progre
  * Consulta directamente al servidor de Firestore (ignorando caché local) con fallback seguro a getDoc
  */
 export async function fetchProgressFromFirestoreServer(userId: string): Promise<ProgresoUsuario | null> {
-  if (!db) return null;
-  const userDocRef = doc(db, 'users', userId);
+  const sdk = await loadFirebaseSdk();
+  if (!sdk) return null;
+  const userDocRef = sdk.firestoreMod.doc(sdk.db, 'users', userId);
   try {
-    const docSnap = await getDocFromServer(userDocRef);
+    const docSnap = await sdk.firestoreMod.getDocFromServer(userDocRef);
     if (docSnap.exists()) {
       return docSnap.data() as ProgresoUsuario;
     }
     return null;
   } catch {
     try {
-      const fallbackSnap = await getDoc(userDocRef);
+      const fallbackSnap = await sdk.firestoreMod.getDoc(userDocRef);
       if (fallbackSnap.exists()) {
         return fallbackSnap.data() as ProgresoUsuario;
       }
@@ -210,9 +276,10 @@ export async function fetchProgressFromFirestoreServer(userId: string): Promise<
  * Espera a que todas las escrituras pendientes de Firestore se confirmen en el servidor
  */
 export async function flushFirestorePendingWrites(): Promise<void> {
-  if (!db) return;
+  const sdk = await loadFirebaseSdk();
+  if (!sdk) return;
   try {
-    await waitForPendingWrites(db);
+    await sdk.firestoreMod.waitForPendingWrites(sdk.db);
   } catch (err) {
     console.warn('No se pudieron confirmar escrituras pendientes en Firestore:', err);
   }
@@ -223,22 +290,42 @@ export async function flushFirestorePendingWrites(): Promise<void> {
  * Ignora ecos locales propios (hasPendingWrites) para evitar re-hidratar estado viejo durante escrituras rápidas.
  */
 export function subscribeToUserProgress(
-  userId: string, 
+  userId: string,
   onUpdate: (progress: ProgresoUsuario, metadata: { hasPendingWrites: boolean; fromCache: boolean }) => void
 ): () => void {
-  if (!db) return () => {};
-  const userDocRef = doc(db, 'users', userId);
-  return onSnapshot(userDocRef, { includeMetadataChanges: true }, (docSnap) => {
-    if (docSnap.metadata.hasPendingWrites) {
-      return;
-    }
-    if (docSnap.exists()) {
-      onUpdate(docSnap.data() as ProgresoUsuario, {
-        hasPendingWrites: docSnap.metadata.hasPendingWrites,
-        fromCache: docSnap.metadata.fromCache
-      });
-    }
-  }, (error) => {
-    console.warn('Error en suscripción en tiempo real de Firestore:', error);
+  if (!isFirebaseConfigured) return () => {};
+
+  let unsubscribed = false;
+  let unsubscribeSnapshot: (() => void) | null = null;
+
+  void loadFirebaseSdk().then((sdk) => {
+    if (!sdk || unsubscribed) return;
+    const userDocRef = sdk.firestoreMod.doc(sdk.db, 'users', userId);
+    unsubscribeSnapshot = sdk.firestoreMod.onSnapshot(
+      userDocRef,
+      { includeMetadataChanges: true },
+      (docSnap) => {
+        if (docSnap.metadata.hasPendingWrites) {
+          return;
+        }
+        if (docSnap.exists()) {
+          onUpdate(docSnap.data() as ProgresoUsuario, {
+            hasPendingWrites: docSnap.metadata.hasPendingWrites,
+            fromCache: docSnap.metadata.fromCache
+          });
+        }
+      },
+      (error) => {
+        console.warn('Error en suscripción en tiempo real de Firestore:', error);
+      }
+    );
   });
+
+  return () => {
+    unsubscribed = true;
+    if (unsubscribeSnapshot) {
+      unsubscribeSnapshot();
+      unsubscribeSnapshot = null;
+    }
+  };
 }

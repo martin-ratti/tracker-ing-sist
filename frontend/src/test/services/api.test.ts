@@ -266,6 +266,58 @@ describe('Frontend API & Storage Service (api.ts)', () => {
       expect(local.estados).toEqual({});
       expect(local.ppsHoras).toBe(0);
     });
+
+    it('sesión firebase no dispara peticiones fantasma a /api/progress ni /api/progress/reset', async () => {
+      const fetchSpy = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+      globalThis.fetch = fetchSpy;
+
+      saveAuthSession('', { id: 'fb-uid-1', email: 'fb@utn.edu.ar' }, 'firebase');
+
+      await fetchProgress();
+      persistProgress({
+        estados: { 1: 'aprobada' },
+        estadosElectivas: {},
+        notas: {},
+        ppsHoras: 0,
+        perfil: { nombre: '', legajo: '' },
+        metasExamen: {},
+      });
+      await vi.advanceTimersByTimeAsync(500);
+      await clearProgress();
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('evento online dispara sincronización pendiente cuando hay cambios locales sucios', async () => {
+      saveAuthSession('token-online-sync', { id: 'u-online', email: 'online@utn.edu.ar' }, 'backend');
+      localStorage.setItem(
+        'utn-sistemas-tracker-2023',
+        JSON.stringify({
+          estados: { 1: 'aprobada' },
+          estadosElectivas: {},
+          notas: {},
+          ppsHoras: 20,
+          perfil: { nombre: 'Ana', legajo: '100' },
+          metasExamen: {},
+        })
+      );
+      localStorage.setItem('utn_dirty_local_writes', 'true');
+
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, data: {} }),
+      });
+      globalThis.fetch = fetchMock;
+
+      window.dispatchEvent(new Event('online'));
+      await vi.runAllTimersAsync();
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/api/progress'),
+        expect.objectContaining({ method: 'POST' })
+      );
+    });
   });
 
   describe('Fusión Inteligente de Progreso (mergeProgress)', () => {

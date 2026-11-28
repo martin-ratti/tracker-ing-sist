@@ -93,6 +93,7 @@ vi.mock('../services/firebase', () => ({
   saveProgressToFirestore: vi.fn().mockResolvedValue(undefined),
   fetchProgressFromFirestore: vi.fn().mockResolvedValue(null),
   subscribeToUserProgress: vi.fn().mockImplementation((_uid: string, _cb: unknown) => () => {}),
+  getCurrentFirebaseUid: vi.fn(() => null),
   auth: null,
   db: null,
   analytics: null,

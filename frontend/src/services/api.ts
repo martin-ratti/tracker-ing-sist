@@ -1,18 +1,22 @@
 import type { EstadoMateria, NotaMateria, ProgresoUsuario, MetaExamen, MetaGlobalizador } from '../types/plan';
-import { 
-  auth, 
-  isFirebaseConfigured, 
-  saveProgressToFirestore, 
+import {
+  auth,
+  isFirebaseConfigured,
+  getCurrentFirebaseUid,
+  saveProgressToFirestore,
   fetchProgressFromFirestore,
   fetchProgressFromFirestoreServer,
   flushFirestorePendingWrites
 } from './firebase';
 
-const LOCAL_STORAGE_KEY = 'utn-sistemas-tracker-2023';
+export const LOCAL_STORAGE_KEY = 'utn-sistemas-tracker-2023';
 const AUTH_TOKEN_KEY = 'utn_auth_token';
 const AUTH_USER_KEY = 'utn_auth_user';
+const AUTH_PROVIDER_KEY = 'utn_auth_provider';
 const LINKED_ACCOUNT_KEY = 'utn_linked_account_uid';
 const DIRTY_LOCAL_KEY = 'utn_dirty_local_writes';
+
+export type AuthProviderType = 'firebase' | 'backend';
 
 export type SyncStatus = 'synced' | 'saving' | 'offline';
 export type SyncResolutionChoice = 'cloud' | 'local' | 'merge';
@@ -58,11 +62,45 @@ export function subscribeSyncStatus(listener: SyncStatusListener): () => void {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
-    emitSyncStatus(hasPendingLocalChanges() ? 'saving' : 'synced');
+    if (hasPendingLocalChanges()) {
+      emitSyncStatus('saving');
+      void flushPendingSave();
+    } else {
+      emitSyncStatus('synced');
+    }
   });
   window.addEventListener('offline', () => {
     emitSyncStatus('offline');
   });
+}
+
+let syncConflictPending = false;
+
+export function setSyncConflictPending(pending: boolean): void {
+  syncConflictPending = pending;
+}
+
+export function isSyncConflictPending(): boolean {
+  return syncConflictPending;
+}
+
+function getActiveFirebaseUid(): string | null {
+  if (!isFirebaseConfigured) return null;
+  if (typeof getCurrentFirebaseUid === 'function') {
+    const uid = getCurrentFirebaseUid();
+    if (uid) return uid;
+  }
+  return auth?.currentUser?.uid ?? null;
+}
+
+export function getStoredAuthProvider(): AuthProviderType | null {
+  const raw = localStorage.getItem(AUTH_PROVIDER_KEY);
+  if (raw === 'firebase' || raw === 'backend') return raw;
+  return null;
+}
+
+function hasBackendSession(): boolean {
+  return Boolean(getStoredToken()) && getStoredAuthProvider() !== 'firebase';
 }
 
 export function getStoredToken(): string | null {
@@ -91,19 +129,25 @@ export function setLinkedAccountUid(uid: string | null): void {
   }
 }
 
-export function saveAuthSession(token: string, user: UserAuth): void {
-  const safeToken = typeof token === 'string' ? token.trim().slice(0, 2048) : '';
+export function saveAuthSession(token: string, user: UserAuth, provider: AuthProviderType = 'backend'): void {
   const safeUser: UserAuth = {
     id: typeof user?.id === 'string' ? user.id.slice(0, 100) : '',
     email: typeof user?.email === 'string' ? user.email.slice(0, 255) : ''
   };
-  localStorage.setItem(AUTH_TOKEN_KEY, safeToken); // NOSONAR
+  localStorage.setItem(AUTH_PROVIDER_KEY, provider); // NOSONAR
   localStorage.setItem(AUTH_USER_KEY, JSON.stringify(safeUser)); // NOSONAR
+  if (provider === 'firebase') {
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+  } else {
+    const safeToken = typeof token === 'string' ? token.trim().slice(0, 2048) : '';
+    localStorage.setItem(AUTH_TOKEN_KEY, safeToken); // NOSONAR
+  }
 }
 
 export function clearAuthSession(): void {
   localStorage.removeItem(AUTH_TOKEN_KEY);
   localStorage.removeItem(AUTH_USER_KEY);
+  localStorage.removeItem(AUTH_PROVIDER_KEY);
   localStorage.removeItem(LINKED_ACCOUNT_KEY);
 }
 
@@ -429,7 +473,7 @@ export function isProgressDifferent(a: ProgresoUsuario, b: ProgresoUsuario): boo
  */
 export async function syncUserProgressOnAuthWithConflict(userId?: string): Promise<SyncAuthOutcome> {
   const localData = getLocalProgress();
-  const uid = userId || auth?.currentUser?.uid;
+  const uid = userId || getActiveFirebaseUid() || undefined;
   const previouslyLinkedUid = getLinkedAccountUid();
   const isFirstLinkForThisUser = previouslyLinkedUid !== uid;
 
@@ -473,8 +517,7 @@ export async function syncUserProgressOnAuthWithConflict(userId?: string): Promi
     }
   }
 
-  const token = getStoredToken();
-  if (token) {
+  if (hasBackendSession()) {
     try {
       const res = await fetch('/api/progress', { headers: getAuthHeaders() });
       if (res.ok && isJsonResponse(res)) {
@@ -557,8 +600,9 @@ export async function fetchProgress(): Promise<ProgresoUsuario> {
   const localData = getLocalProgress();
 
   // 1. Intentar desde Cloud Firestore si hay usuario activo en Firebase
-  if (isFirebaseConfigured && auth?.currentUser?.uid) {
-    const uid = auth.currentUser.uid;
+  const firebaseUid = getActiveFirebaseUid();
+  if (firebaseUid) {
+    const uid = firebaseUid;
     try {
       if (hasPendingLocalChanges()) {
         await flushPendingSave();
@@ -590,8 +634,7 @@ export async function fetchProgress(): Promise<ProgresoUsuario> {
   }
 
   // 2. Si hay sesión activa en backend Express (token JWT)
-  const token = getStoredToken();
-  if (token) {
+  if (hasBackendSession()) {
     try {
       if (hasPendingLocalChanges()) {
         await flushPendingSave();
@@ -761,8 +804,10 @@ export async function flushPendingSave(): Promise<void> {
   const toFlush = pendingCloudProgress || (localStorage.getItem(DIRTY_LOCAL_KEY) === 'true' ? getLocalProgress() : null);
   pendingCloudProgress = null;
 
+  const firebaseUid = getActiveFirebaseUid();
+
   if (!toFlush) {
-    if (isFirebaseConfigured && auth?.currentUser?.uid) {
+    if (firebaseUid) {
       await flushFirestorePendingWrites();
     }
     return;
@@ -770,9 +815,9 @@ export async function flushPendingSave(): Promise<void> {
 
   emitSyncStatus('saving');
 
-  if (isFirebaseConfigured && auth?.currentUser?.uid) {
+  if (firebaseUid) {
     try {
-      await saveProgressToFirestore(auth.currentUser.uid, toFlush);
+      await saveProgressToFirestore(firebaseUid, toFlush);
       await flushFirestorePendingWrites();
       localStorage.removeItem(DIRTY_LOCAL_KEY);
       emitSyncStatus('synced');
@@ -783,8 +828,7 @@ export async function flushPendingSave(): Promise<void> {
     }
   }
 
-  const token = getStoredToken();
-  if (token) {
+  if (hasBackendSession()) {
     try {
       const res = await fetch('/api/progress', {
         method: 'POST',
@@ -818,10 +862,11 @@ export async function forceSyncNow(): Promise<ProgresoUsuario> {
     await flushPendingSave();
   }
 
-  if (isFirebaseConfigured && auth?.currentUser?.uid) {
+  const firebaseUid = getActiveFirebaseUid();
+  if (firebaseUid) {
     try {
       await flushFirestorePendingWrites();
-      const rawServer = await fetchProgressFromFirestoreServer(auth.currentUser.uid);
+      const rawServer = await fetchProgressFromFirestoreServer(firebaseUid);
       if (rawServer) {
         const clean = sanitizeProgress(rawServer);
         lastWrittenHash = computeProgressHash(clean);
@@ -835,8 +880,7 @@ export async function forceSyncNow(): Promise<ProgresoUsuario> {
     }
   }
 
-  const token = getStoredToken();
-  if (token) {
+  if (hasBackendSession()) {
     try {
       const res = await fetch('/api/progress', { headers: getAuthHeaders() });
       if (res.ok && isJsonResponse(res)) {
@@ -868,7 +912,9 @@ export async function persistProgress(progress: Partial<ProgresoUsuario>): Promi
   lastWrittenHash = computeProgressHash(updated);
   safeSaveProgressToStorage(updated);
 
-  const hasCloudSession = Boolean((isFirebaseConfigured && auth?.currentUser?.uid) || getStoredToken());
+  const firebaseUid = getActiveFirebaseUid();
+  const backendActive = hasBackendSession();
+  const hasCloudSession = Boolean(firebaseUid || backendActive);
   if (!hasCloudSession) {
     return;
   }
@@ -883,8 +929,8 @@ export async function persistProgress(progress: Partial<ProgresoUsuario>): Promi
   }
 
   // 1. Sincronización en la nube con Firestore agrupada (debounce 400ms)
-  if (isFirebaseConfigured && auth?.currentUser?.uid) {
-    const uid = auth.currentUser.uid;
+  if (firebaseUid) {
+    const uid = firebaseUid;
     if (firestoreDebounceTimeout) clearTimeout(firestoreDebounceTimeout);
     firestoreDebounceTimeout = setTimeout(() => {
       firestoreDebounceTimeout = null;
@@ -903,9 +949,8 @@ export async function persistProgress(progress: Partial<ProgresoUsuario>): Promi
     }, 400);
   }
 
-  // 2. Sincronización secundaria con backend Express si hay sesión autenticada
-  const token = getStoredToken();
-  if (token) {
+  // 2. Sincronización secundaria con backend Express si hay sesión autenticada JWT
+  if (backendActive) {
     if (saveTimeout) clearTimeout(saveTimeout);
     saveTimeout = setTimeout(() => {
       saveTimeout = null;
@@ -956,9 +1001,10 @@ export async function clearProgress(): Promise<void> {
   };
   lastWrittenHash = computeProgressHash(emptyProgress);
 
-  if (isFirebaseConfigured && auth?.currentUser?.uid) {
+  const firebaseUid = getActiveFirebaseUid();
+  if (firebaseUid) {
     emitSyncStatus('saving');
-    saveProgressToFirestore(auth.currentUser.uid, emptyProgress)
+    saveProgressToFirestore(firebaseUid, emptyProgress)
       .then(() => emitSyncStatus('synced'))
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : String(err);
@@ -967,8 +1013,7 @@ export async function clearProgress(): Promise<void> {
       });
   }
 
-  const token = getStoredToken();
-  if (token) {
+  if (hasBackendSession()) {
     try {
       await fetch('/api/progress/reset', {
         method: 'POST',

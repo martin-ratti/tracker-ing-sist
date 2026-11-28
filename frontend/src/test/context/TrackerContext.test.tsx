@@ -3,6 +3,7 @@ import { renderHook, act } from '@testing-library/react';
 import React from 'react';
 import { TrackerProvider, useTracker } from '../../context/TrackerContext';
 import { MATERIAS_MAP } from '../../data/plan2023';
+import { encodeProgress } from '../../utils/share';
 
 vi.mock('../../services/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../services/api')>();
@@ -521,5 +522,139 @@ describe('TrackerContext - Lógica de Negocio y Progreso Académico', () => {
       result.current.setEstadoDirecto(10, 'aprobada');
     });
     expect(result.current.estados[10]).toBe('aprobada');
+  });
+
+  it('en modo compartido (#share=) bloquea mutaciones y no mezcla notas ni metas propias al importar', () => {
+    const shareCode = encodeProgress({
+      estados: { 1: 'aprobada' },
+      estadosElectivas: {},
+      perfil: { nombre: 'Compañero', legajo: '99999' },
+      ppsHoras: 50,
+    });
+    window.location.hash = `#share=${shareCode}`;
+
+    try {
+      const { result } = renderHook(() => useTracker(), { wrapper });
+      expect(result.current.isViewingShared).toBe(true);
+      expect(result.current.estados[1]).toBe('aprobada');
+      expect(result.current.notas).toEqual({});
+      expect(result.current.metasExamen).toEqual({});
+      expect(result.current.metasGlobalizador).toEqual({});
+
+      act(() => {
+        result.current.setNotaMateria(1, { nota: 9, fecha: '2026-01-01', folio: '' });
+        result.current.setPpsHoras(120);
+        result.current.setPerfil({ nombre: 'Otro', legajo: '111' });
+        result.current.setMetaExamen(2, { materiaId: 2, turnoId: 't1', fecha: '2026-07-10', hora: '09:00', notas: '' });
+        result.current.setMetaGlobalizador(1, {
+          id: 'g1',
+          materiaId: 1,
+          fecha: '2026-06-15',
+          hora: '08:00',
+          notas: '',
+          estado: 'pendiente',
+        });
+        result.current.removeMetaExamen(2);
+        result.current.resetAll();
+        result.current.importBackupJson(JSON.stringify({ estados: { 3: 'aprobada' }, ppsHoras: 100 }));
+      });
+
+      expect(result.current.estados[1]).toBe('aprobada');
+      expect(result.current.estados[3]).toBeUndefined();
+      expect(result.current.ppsHoras).toBe(50);
+      expect(result.current.perfil.nombre).toBe('Compañero');
+      expect(result.current.notas).toEqual({});
+      expect(result.current.metasExamen).toEqual({});
+      expect(result.current.metasGlobalizador).toEqual({});
+
+      act(() => {
+        result.current.importSharedProgress();
+      });
+
+      expect(result.current.isViewingShared).toBe(false);
+      expect(result.current.estados[1]).toBe('aprobada');
+      expect(result.current.notas).toEqual({});
+      expect(result.current.metasExamen).toEqual({});
+      expect(result.current.metasGlobalizador).toEqual({});
+    } finally {
+      window.location.hash = '';
+    }
+  });
+
+  it('degradar con setEstadoDirecto de aprobada a regular aplica cascada con opción Deshacer', () => {
+    const { result } = renderHook(() => useTracker(), { wrapper });
+
+    act(() => {
+      result.current.setEstadoDirecto(1, 'aprobada');
+    });
+    act(() => {
+      result.current.setEstadoDirecto(2, 'aprobada');
+    });
+    act(() => {
+      result.current.setEstadoDirecto(18, 'regular'); // Economía requiere AM I (1) y Álgebra (2) aprobadas
+    });
+    expect(result.current.estados[18]).toBe('regular');
+
+    let ok = false;
+    act(() => {
+      ok = result.current.setEstadoDirecto(1, 'regular');
+    });
+
+    expect(ok).toBe(true);
+    expect(result.current.estados[1]).toBe('regular');
+    expect(result.current.estados[18]).toBe('pendiente');
+    const latestToast = result.current.toasts[result.current.toasts.length - 1];
+    expect(latestToast?.action?.label).toMatch(/Deshacer/i);
+
+    act(() => {
+      latestToast?.action?.onClick();
+    });
+
+    expect(result.current.estados[1]).toBe('aprobada');
+    expect(result.current.estados[18]).toBe('regular');
+  });
+
+  it('aprobarGlobalizador valida correlativas atómicamente y conserva meta si falla', () => {
+    const { result } = renderHook(() => useTracker(), { wrapper });
+
+    // Caso 1: #9 (AM II) sin correlativas previas -> debe fallar y conservar metaGlobalizador
+    act(() => {
+      result.current.setMetaGlobalizador(9, {
+        id: 'glb-9',
+        materiaId: 9,
+        fecha: '2026-06-20',
+        hora: '10:00',
+        notas: '',
+        estado: 'pendiente',
+      });
+    });
+
+    let approved9 = true;
+    act(() => {
+      approved9 = result.current.aprobarGlobalizador(9);
+    });
+    expect(approved9).toBe(false);
+    expect(result.current.estados[9] || 'pendiente').toBe('pendiente');
+    expect(result.current.metasGlobalizador[9]?.estado).toBe('pendiente');
+
+    // Caso 2: #1 (AM I) sí cumple correlativas -> regulariza y limpia la meta pendiente
+    act(() => {
+      result.current.setMetaGlobalizador(1, {
+        id: 'glb-1',
+        materiaId: 1,
+        fecha: '2026-06-21',
+        hora: '10:00',
+        notas: '',
+        estado: 'pendiente',
+      });
+    });
+
+    let approved1 = false;
+    act(() => {
+      approved1 = result.current.aprobarGlobalizador(1);
+    });
+    expect(approved1).toBe(true);
+    expect(result.current.estados[1]).toBe('regular');
+    expect(result.current.metasGlobalizador[1]).toBeUndefined();
   });
 });

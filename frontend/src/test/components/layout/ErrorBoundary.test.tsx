@@ -75,13 +75,19 @@ describe('ErrorBoundary Component', () => {
     expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('Simulated crash in child component'));
   });
 
-  it('debe permitir descargar un respaldo de emergencia en formato JSON', () => {
-    localStorage.setItem('tracker_progress', JSON.stringify({ estados: { 1: 'aprobada' } }));
-    localStorage.setItem('tracker_perfil', 'texto_simple');
+  it('debe permitir descargar un respaldo de emergencia en formato JSON con el progreso real', async () => {
+    localStorage.setItem(
+      'utn-sistemas-tracker-2023',
+      JSON.stringify({ estados: { 1: 'aprobada' }, ppsHoras: 40 })
+    );
 
     const appendChildSpy = vi.spyOn(document.body, 'appendChild');
     const removeChildSpy = vi.spyOn(document.body, 'removeChild');
-    window.URL.createObjectURL = vi.fn().mockReturnValue('blob:mock-url');
+    let capturedBlob: Blob | null = null;
+    window.URL.createObjectURL = vi.fn((obj: Blob | MediaSource) => {
+      capturedBlob = obj as Blob;
+      return 'blob:mock-url';
+    });
     window.URL.revokeObjectURL = vi.fn();
 
     render(
@@ -95,6 +101,10 @@ describe('ErrorBoundary Component', () => {
 
     expect(appendChildSpy).toHaveBeenCalled();
     expect(removeChildSpy).toHaveBeenCalled();
+    expect(capturedBlob).not.toBeNull();
+    const parsed = JSON.parse(await capturedBlob!.text());
+    expect(parsed.estados['1']).toBe('aprobada');
+    expect(parsed.ppsHoras).toBe(40);
     expect(screen.getByText(/Respaldo descargado/i)).toBeInTheDocument();
   });
 

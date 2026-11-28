@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
 
 export type GridFilterOption = 'todas' | 'cursables' | 'regulares' | 'aprobadas' | 'con-meta';
 
@@ -139,47 +139,69 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
   const toastMessage = toasts.length > 0 ? toasts[0].message : null;
 
+  const value = useMemo<UIContextType>(() => ({
+    calendarOpen,
+    setCalendarOpen,
+    reportOpen,
+    setReportOpen,
+    profileModalOpen,
+    setProfileModalOpen,
+    statsModalOpen,
+    setStatsModalOpen,
+    shareModalOpen,
+    setShareModalOpen,
+    electivasOpen,
+    setElectivasOpen,
+    mobileDrawerOpen,
+    setMobileDrawerOpen,
+    mobileDrawerView,
+    setMobileDrawerView,
+    openMobileDrawer,
+    closeMobileDrawer,
+    viewMode,
+    setViewMode,
+    gridFilter,
+    setGridFilter,
+    edgeMode,
+    setEdgeMode,
+    dimApproved,
+    setDimApproved,
+    criticalChainActive,
+    setCriticalChainActive,
+    focusedSubjectId,
+    setFocusedSubjectId,
+    selectedSubjectId,
+    setSelectedSubjectId,
+    toasts,
+    toastMessage,
+    showToast,
+    dismissToast
+  }), [
+    calendarOpen,
+    reportOpen,
+    profileModalOpen,
+    statsModalOpen,
+    shareModalOpen,
+    electivasOpen,
+    mobileDrawerOpen,
+    mobileDrawerView,
+    openMobileDrawer,
+    closeMobileDrawer,
+    viewMode,
+    gridFilter,
+    edgeMode,
+    dimApproved,
+    criticalChainActive,
+    focusedSubjectId,
+    selectedSubjectId,
+    toasts,
+    toastMessage,
+    showToast,
+    dismissToast
+  ]);
+
   return (
-    <UIContext.Provider
-      value={{
-        calendarOpen,
-        setCalendarOpen,
-        reportOpen,
-        setReportOpen,
-        profileModalOpen,
-        setProfileModalOpen,
-        statsModalOpen,
-        setStatsModalOpen,
-        shareModalOpen,
-        setShareModalOpen,
-        electivasOpen,
-        setElectivasOpen,
-        mobileDrawerOpen,
-        setMobileDrawerOpen,
-        mobileDrawerView,
-        setMobileDrawerView,
-        openMobileDrawer,
-        closeMobileDrawer,
-        viewMode,
-        setViewMode,
-        gridFilter,
-        setGridFilter,
-        edgeMode,
-        setEdgeMode,
-        dimApproved,
-        setDimApproved,
-        criticalChainActive,
-        setCriticalChainActive,
-        focusedSubjectId,
-        setFocusedSubjectId,
-        selectedSubjectId,
-        setSelectedSubjectId,
-        toasts,
-        toastMessage,
-        showToast,
-        dismissToast
-      }}
-    >
+    <UIContext.Provider value={value}>
       {children}
     </UIContext.Provider>
   );
