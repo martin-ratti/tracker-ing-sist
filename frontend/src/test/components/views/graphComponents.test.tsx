@@ -128,6 +128,17 @@ describe('Graph Floating Components (GraphSearchBar, GraphNodeInspector)', () =>
       // Nivel 1 debe tener X = 0 y Nivel 5 debe tener X = 1080
       expect(posLR[1].x).toBe(0);
       expect(posLR[36].x).toBe(1080);
+
+      // Persistencia respetando dirección 'LR'
+      localStorage.clear();
+      const { STORAGE_POSITIONS_KEY, STORAGE_DIRECTION_KEY, loadSavedPositions } = await import(
+        '../../../components/views/graph/graphPositions'
+      );
+      localStorage.setItem(STORAGE_DIRECTION_KEY, 'LR');
+      localStorage.setItem(STORAGE_POSITIONS_KEY, JSON.stringify(posLR));
+      const loadedLR = loadSavedPositions('LR');
+      expect(loadedLR).not.toBeNull();
+      expect(loadedLR?.[36].x).toBe(1080);
     });
 
     it('debe rechazar posiciones corruptas o colapsadas en isValidPositions', async () => {

@@ -1,8 +1,10 @@
 import React, { useState, useMemo } from 'react';
 import { useTracker } from '../../context/TrackerContext';
 import { MATERIAS_TRONCALES } from '../../data/plan2023';
-import { Info, CheckCircle2, Clock, Search, Target, X, ExternalLink, FolderOpen } from 'lucide-react';
+import { Info, CheckCircle2, Clock, Search, Target, X, ExternalLink, FolderOpen, BookOpen } from 'lucide-react';
 import { getDriveUrlForNivel, getDriveUrlForMateria } from '../../data/driveLinks';
+import { matchesMateriaSearch } from '../../utils/materiaSearch';
+import { formatFechaLocal } from '../../utils/formatters';
 
 const NIVELES = [1, 2, 3, 4, 5];
 
@@ -11,6 +13,7 @@ export const GridView: React.FC = () => {
     estados,
     notas,
     metasExamen,
+    metasGlobalizador,
     gridFilter,
     setGridFilter,
     stats,
@@ -47,21 +50,17 @@ export const GridView: React.FC = () => {
 
     // Filtro rápido por estado
     const est = estados[m.id] || 'pendiente';
-                    const cursable = esMateriaCursable(m);
-    const hasMeta = Boolean(metasExamen[m.id]);
+    const cursable = esMateriaCursable(m);
+    const hasMetaFinal = Boolean(metasExamen[m.id] && est !== 'aprobada');
+    const hasMetaGlob = Boolean(metasGlobalizador[m.id] && est === 'pendiente');
+    const hasMeta = hasMetaFinal || hasMetaGlob;
 
     if (gridFilter === 'cursables' && !cursable) return false;
     if (gridFilter === 'regulares' && est !== 'regular') return false;
     if (gridFilter === 'aprobadas' && est !== 'aprobada') return false;
     if (gridFilter === 'con-meta' && !hasMeta) return false;
 
-    if (!search.trim()) return true;
-    const query = search.toLowerCase();
-    return (
-      m.nombre.toLowerCase().includes(query) ||
-      m.nombreCompleto.toLowerCase().includes(query) ||
-      m.id.toString().includes(query)
-    );
+    return matchesMateriaSearch(m, search);
   });
 
   const displayedNiveles = activeNivel === 'todos' ? NIVELES : [activeNivel];
@@ -243,7 +242,7 @@ export const GridView: React.FC = () => {
           }`}
         >
           <Target className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-          <span>Con Meta 🎯 ({Object.keys(metasExamen).length})</span>
+          <span>Con Meta 🎯 ({stats.metasCount})</span>
         </button>
       </div>
 
@@ -429,8 +428,11 @@ export const GridView: React.FC = () => {
                               </span>
                             )}
                             {m.esCuatrimestral && (
-                              <span className="px-1.5 py-0.5 rounded bg-blue-500/20 border border-blue-500/40 text-blue-700 dark:text-blue-300 text-[9px] font-semibold leading-none">
-                                1C/2C
+                              <span
+                                title={m.cuatrimestre ? `Cuatrimestral (${m.cuatrimestre})` : 'Materia Cuatrimestral'}
+                                className="px-1.5 py-0.5 rounded bg-blue-500/20 border border-blue-500/40 text-blue-700 dark:text-blue-300 text-[9px] font-semibold leading-none"
+                              >
+                                {m.cuatrimestre || '1C/2C'}
                               </span>
                             )}
                             {m.esAdusiSolo && (
@@ -457,13 +459,24 @@ export const GridView: React.FC = () => {
                                 Nota: {nota}
                               </span>
                             )}
-                            {metasExamen[m.id] && (
+                            {est !== 'aprobada' && metasExamen[m.id] && (
                               <span 
                                 className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-500/40 text-cyan-800 dark:text-cyan-300 flex items-center gap-1 whitespace-nowrap shrink-0"
                                 title={`Meta agendada: ${metasExamen[m.id].turnoNombre}`}
                               >
                                 <Target className="w-2.5 h-2.5" />
                                 <span className="truncate max-w-[85px] sm:max-w-[110px] 2xl:max-w-none">{metasExamen[m.id].turnoNombre.split('(')[0].trim()}</span>
+                              </span>
+                            )}
+                            {est === 'pendiente' && metasGlobalizador[m.id] && (
+                              <span
+                                className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-(--color-cursable-bg) border border-(--color-cursable-border) text-(--color-cursable) flex items-center gap-1 whitespace-nowrap shrink-0"
+                                title={`Globalizador agendado: ${formatFechaLocal(metasGlobalizador[m.id].fecha)}`}
+                              >
+                                <BookOpen className="w-2.5 h-2.5" />
+                                <span className="truncate max-w-[85px] sm:max-w-[110px] 2xl:max-w-none">
+                                  GLB · {formatFechaLocal(metasGlobalizador[m.id].fecha).slice(0, 5)}
+                                </span>
                               </span>
                             )}
                           </div>

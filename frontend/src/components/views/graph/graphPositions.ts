@@ -2,6 +2,7 @@ import { MATERIAS_GRAFO } from './graphDependencies';
 
 export const STORAGE_POSITIONS_KEY = 'tracker_graph_custom_positions';
 export const STORAGE_FREE_MODE_KEY = 'tracker_graph_free_mode';
+export const STORAGE_DIRECTION_KEY = 'tracker_graph_direction';
 
 // Niveles académicos oficiales de la carrera (Plan 2023 ISI UTN FRRo)
 export const ACADEMIC_LEVELS = [
@@ -93,7 +94,7 @@ export function isValidPositions(pos: Record<number, { x: number; y: number }> |
 /**
  * Carga las posiciones guardadas en localStorage, limpiando versiones obsoletas o corruptas.
  */
-export function loadSavedPositions(): Record<number, { x: number; y: number }> | null {
+export function loadSavedPositions(direction?: 'UD' | 'LR'): Record<number, { x: number; y: number }> | null {
   if (typeof window === 'undefined') return null;
   try {
     // Limpiar versiones obsoletas con residuos corruptos
@@ -103,7 +104,10 @@ export function loadSavedPositions(): Record<number, { x: number; y: number }> |
     const raw = localStorage.getItem(STORAGE_POSITIONS_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (!isValidPositions(parsed)) {
+    const valid = direction
+      ? isValidPositions(parsed, direction)
+      : (isValidPositions(parsed, 'UD') || isValidPositions(parsed, 'LR'));
+    if (!valid) {
       localStorage.removeItem(STORAGE_POSITIONS_KEY);
       return null;
     }

@@ -38,6 +38,7 @@ interface VisEdge extends VisBaseEdge {
 import {
   STORAGE_POSITIONS_KEY,
   STORAGE_FREE_MODE_KEY,
+  STORAGE_DIRECTION_KEY,
   getCanonicalGraphPositions,
   isValidPositions,
   loadSavedPositions
@@ -58,7 +59,10 @@ export const NetworkGraph: React.FC = () => {
     isFreeModeRef.current = isFreeMode;
   }, [isFreeMode]);
 
-  const [graphDirection, setGraphDirection] = useState<'UD' | 'LR'>('UD');
+  const [graphDirection, setGraphDirection] = useState<'UD' | 'LR'>(() => {
+    if (typeof window === 'undefined') return 'UD';
+    return localStorage.getItem(STORAGE_DIRECTION_KEY) === 'LR' ? 'LR' : 'UD';
+  });
   const graphDirectionRef = useRef<'UD' | 'LR'>(graphDirection);
   useEffect(() => {
     graphDirectionRef.current = graphDirection;
@@ -83,7 +87,8 @@ export const NetworkGraph: React.FC = () => {
     focusedSubjectId,
     setFocusedSubjectId,
     dimApproved,
-    setDimApproved
+    setDimApproved,
+    criticalChainActive
   } = useTracker();
 
   const { themeConfig, colorMode } = useTheme();
@@ -153,10 +158,10 @@ export const NetworkGraph: React.FC = () => {
       focusedSubjectId,
       themeConfig,
       colorMode,
-      false,
+      criticalChainActive,
       dimApproved
     );
-  }, [estados, esMateriaCursable, esMateriaRendible, dependenciesTree, focusedSubjectId, themeConfig, colorMode, dimApproved]);
+  }, [estados, esMateriaCursable, esMateriaRendible, dependenciesTree, focusedSubjectId, themeConfig, colorMode, criticalChainActive, dimApproved]);
 
   const getEdgeVisualConfig = useCallback((fromId: number, toId: number, tipo: 'regular' | 'aprobada') => {
     return computeEdgeVisualConfig(
@@ -169,10 +174,10 @@ export const NetworkGraph: React.FC = () => {
       focusedSubjectId,
       themeConfig,
       colorMode,
-      false,
+      criticalChainActive,
       dimApproved
     );
-  }, [estados, edgeMode, dependenciesTree, focusedSubjectId, themeConfig, colorMode, dimApproved]);
+  }, [estados, edgeMode, dependenciesTree, focusedSubjectId, themeConfig, colorMode, criticalChainActive, dimApproved]);
 
   const getEdgeVisualConfigRef = useRef(getEdgeVisualConfig);
   useEffect(() => {
@@ -422,7 +427,7 @@ export const NetworkGraph: React.FC = () => {
       if (isFreeModeRef.current && params.nodes && params.nodes.length > 0) {
         // En Modo Libre: guardar posiciones personalizadas en cualquier coordenada 2D
         const positions = net.getPositions();
-        if (isValidPositions(positions)) {
+        if (isValidPositions(positions, graphDirectionRef.current)) {
           try {
             localStorage.setItem(STORAGE_POSITIONS_KEY, JSON.stringify(positions));
           } catch {
@@ -461,7 +466,7 @@ export const NetworkGraph: React.FC = () => {
       const currentPos = net.getPositions();
       const canonical = getCanonicalGraphPositions(graphDirectionRef.current);
       const basePos = isValidPositions(currentPos, graphDirectionRef.current) ? currentPos : canonical;
-      const saved = isFreeModeRef.current ? loadSavedPositions() : null;
+      const saved = isFreeModeRef.current ? loadSavedPositions(graphDirectionRef.current) : null;
       const posToUse = (saved && isValidPositions(saved, graphDirectionRef.current))
         ? saved
         : basePos;
@@ -695,6 +700,11 @@ export const NetworkGraph: React.FC = () => {
     const nextDir = graphDirection === 'UD' ? 'LR' : 'UD';
     setGraphDirection(nextDir);
     graphDirectionRef.current = nextDir;
+    try {
+      localStorage.setItem(STORAGE_DIRECTION_KEY, nextDir);
+    } catch {
+      // Ignorar
+    }
     if (!networkRef.current) return;
 
     if (!isFreeMode) {
@@ -721,7 +731,7 @@ export const NetworkGraph: React.FC = () => {
 
       // 1. Obtener posiciones actuales si son válidas, o el layout canónico limpio
       const currentPos = networkRef.current.getPositions();
-      const saved = loadSavedPositions();
+      const saved = loadSavedPositions(graphDirection);
       const canonical = getCanonicalGraphPositions(graphDirection);
       const posToUse = (saved && isValidPositions(saved, graphDirection))
         ? saved
@@ -790,13 +800,45 @@ export const NetworkGraph: React.FC = () => {
     }
   };
 
+  const handleCanvasKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const net = networkRef.current;
+    if (!net) return;
+
+    const step = 80;
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      const pos = typeof net.getViewPosition === 'function' ? net.getViewPosition() : { x: 0, y: 0 };
+      const scale = typeof net.getScale === 'function' ? net.getScale() : 1;
+      const delta = step / (scale || 1);
+      const dx = e.key === 'ArrowLeft' ? -delta : e.key === 'ArrowRight' ? delta : 0;
+      const dy = e.key === 'ArrowUp' ? -delta : e.key === 'ArrowDown' ? delta : 0;
+      net.moveTo({
+        position: { x: pos.x + dx, y: pos.y + dy },
+        animation: { duration: 150, easingFunction: 'easeOutQuad' }
+      });
+    } else if (e.key === '+' || e.key === '=') {
+      e.preventDefault();
+      handleZoomIn();
+    } else if (e.key === '-') {
+      e.preventDefault();
+      handleZoomOut();
+    } else if (e.key === '0') {
+      e.preventDefault();
+      handleFit();
+    } else if (e.key === 'Escape' && focusedSubjectId) {
+      e.preventDefault();
+      setFocusedSubjectId(null);
+    }
+  };
+
   return (
     <div className="relative w-full h-full bg-(--bg-base) overflow-hidden select-none">
       <div 
         ref={containerRef} 
-        className="w-full h-full cursor-grab active:cursor-grabbing outline-none"
+        className="w-full h-full cursor-grab active:cursor-grabbing outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--color-primary)"
         tabIndex={0}
-        aria-label="Grafo interactivo de correlatividades. Usa las flechas para explorar y Enter para interactuar."
+        onKeyDown={handleCanvasKeyDown}
+        aria-label="Grafo interactivo de correlatividades. Usa las flechas para desplazarte, + o - para acercar o alejar, 0 para centrar y Escape para quitar el foco."
       />
 
       {/* Barra de Búsqueda Flotante */}
