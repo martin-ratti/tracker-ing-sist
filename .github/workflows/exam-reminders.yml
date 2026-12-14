@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   send-reminders:
-    name: Enviar recordatorios de finales y globalizadores
+    name: Enviar bienvenidas y recordatorios de finales y globalizadores
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repositorio
@@ -41,7 +41,7 @@ jobs:
       - name: Compilar tipos compartidos (@tracker/types)
         run: pnpm --filter @tracker/types build
 
-      - name: Ejecutar revisión y envío de recordatorios en Firestore
+      - name: Ejecutar revisión y envío de bienvenidas y recordatorios en Firestore
         run: pnpm --filter tracker-backend reminders:firestore
         env:
           TZ: 'America/Argentina/Buenos_Aires'

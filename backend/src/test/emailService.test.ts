@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { resolveRecipient, getFromEmail, sendWelcomeEmail, sendExamReminderEmail } from '../services/emailService.js';
+import { resolveRecipient, getFromEmail, maskEmailForLogs, sendWelcomeEmail, sendExamReminderEmail } from '../services/emailService.js';
 import { renderWelcomeEmailHtml, renderWelcomeEmailText } from '../services/templates/welcomeEmail.js';
 import { renderExamReminderEmailHtml, renderExamReminderEmailText } from '../services/templates/examReminderEmail.js';
 
@@ -19,6 +19,14 @@ describe('Email Service & Templates', () => {
     it('debe redirigir a EMAIL_OVERRIDE_TO si está definido', () => {
       process.env.EMAIL_OVERRIDE_TO = 'tester@ejemplo.com';
       expect(resolveRecipient('alumno@frro.utn.edu.ar')).toBe('tester@ejemplo.com');
+    });
+  });
+
+  describe('maskEmailForLogs', () => {
+    it('enmascara correctamente direcciones largas, cortas e inválidas', () => {
+      expect(maskEmailForLogs('martinratti10@gmail.com')).toBe('ma***@gmail.com');
+      expect(maskEmailForLogs('ab@utn.edu.ar')).toBe('***@utn.edu.ar');
+      expect(maskEmailForLogs('sin-arroba')).toBe('***');
     });
   });
 

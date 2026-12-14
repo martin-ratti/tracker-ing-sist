@@ -5,6 +5,8 @@ import {
   processUserReminders,
   type SendReminderEmailFn
 } from './reminderService.js';
+import { sendWelcomeEmail, type EmailResult } from './emailService.js';
+import type { WelcomeEmailParams } from './templates/welcomeEmail.js';
 import type { ProgresoUsuario } from '../types/plan.js';
 
 const AUTH_BATCH_SIZE = 100;
@@ -21,18 +23,51 @@ export interface FirestoreQuerySnapshotLike {
   docs: FirestoreDocLike[];
 }
 
+export interface FirestoreDocRefLike {
+  set: (data: Record<string, unknown>, options?: { merge?: boolean }) => Promise<unknown>;
+}
+
+export interface FirestoreCollectionLike {
+  get: () => Promise<FirestoreQuerySnapshotLike>;
+  doc: (id: string) => FirestoreDocRefLike;
+}
+
 export interface FirestoreLike {
-  collection: (path: string) => {
-    get: () => Promise<FirestoreQuerySnapshotLike>;
-  };
+  collection: (path: string) => FirestoreCollectionLike;
 }
 
 export interface AuthUsersResultLike {
   users: Array<Pick<UserRecord, 'uid' | 'email'>>;
 }
 
+export interface AuthListUsersResultLike {
+  users: Array<Pick<UserRecord, 'uid' | 'email' | 'displayName' | 'disabled'>>;
+  pageToken?: string;
+}
+
 export interface AuthLike {
   getUsers: (identifiers: Array<{ uid: string }>) => Promise<AuthUsersResultLike>;
+  listUsers?: (maxResults?: number, pageToken?: string) => Promise<AuthListUsersResultLike>;
+}
+
+export type SendWelcomeEmailFn = (params: WelcomeEmailParams) => Promise<EmailResult>;
+
+export interface FirestoreWelcomeOptions {
+  db?: FirestoreLike;
+  auth?: AuthLike;
+  dryRun?: boolean;
+  delayMsBetweenEmails?: number;
+  sendWelcomeFn?: SendWelcomeEmailFn;
+}
+
+export interface FirestoreWelcomeReport {
+  totalAuthUsers: number;
+  alreadyWelcomed: number;
+  sentWelcomeEmails: number;
+  failedWelcomeEmails: number;
+  skippedNoEmailOrDisabled: number;
+  errors: number;
+  dryRun: boolean;
 }
 
 export interface FirestoreReminderOptions {
@@ -236,6 +271,111 @@ export async function checkAndSendFirestoreReminders(
       console.error(`[FirestoreReminderService] Error procesando usuario ${doc.id}:`, message);
     }
   }
+
+  return report;
+}
+
+/**
+ * Lista usuarios de Firebase Auth y envía el correo de bienvenida una única vez
+ * registrando la fecha de envío en la colección privada `mail_logs/{uid}` de Firestore.
+ */
+export async function checkAndSendFirestoreWelcomeEmails(
+  options: FirestoreWelcomeOptions = {}
+): Promise<FirestoreWelcomeReport> {
+  const {
+    dryRun = false,
+    delayMsBetweenEmails = 0,
+    sendWelcomeFn = sendWelcomeEmail
+  } = options;
+
+  let db = options.db;
+  let auth = options.auth;
+  if (!db || !auth) {
+    const initialized = initFirebaseAdmin();
+    db = db || initialized.db;
+    auth = auth || initialized.auth;
+  }
+
+  if (typeof auth.listUsers !== 'function') {
+    throw new Error('La instancia de Firebase Auth no soporta listUsers.');
+  }
+
+  const mailLogsCollection = db.collection('mail_logs');
+  const mailLogsSnapshot = await mailLogsCollection.get();
+  const alreadyWelcomedUids = new Set<string>();
+  for (const doc of mailLogsSnapshot.docs) {
+    const data = doc.data();
+    if (data && Boolean(data.welcomeSentAt)) {
+      alreadyWelcomedUids.add(doc.id);
+    }
+  }
+
+  const report: FirestoreWelcomeReport = {
+    totalAuthUsers: 0,
+    alreadyWelcomed: 0,
+    sentWelcomeEmails: 0,
+    failedWelcomeEmails: 0,
+    skippedNoEmailOrDisabled: 0,
+    errors: 0,
+    dryRun
+  };
+
+  let pageToken: string | undefined;
+  let sentPriorEmail = false;
+
+  do {
+    const listResult = await auth.listUsers(1000, pageToken);
+    pageToken = listResult.pageToken;
+
+    for (const user of listResult.users) {
+      report.totalAuthUsers++;
+      try {
+        const cleanEmail = user.email?.trim() || '';
+        if (user.disabled || !cleanEmail || !cleanEmail.includes('@')) {
+          report.skippedNoEmailOrDisabled++;
+          continue;
+        }
+
+        if (alreadyWelcomedUids.has(user.uid)) {
+          report.alreadyWelcomed++;
+          continue;
+        }
+
+        const name = user.displayName?.trim() || undefined;
+
+        if (dryRun) {
+          console.log(`[WelcomeService] [DRY-RUN] Enviaría correo de bienvenida (uid: ${user.uid.slice(0, 6)}...).`);
+          report.sentWelcomeEmails++;
+          continue;
+        }
+
+        if (sentPriorEmail && delayMsBetweenEmails > 0) {
+          await new Promise(resolve => setTimeout(resolve, delayMsBetweenEmails));
+        }
+
+        const result = await sendWelcomeFn({ to: cleanEmail, name });
+        sentPriorEmail = true;
+
+        if (result.success) {
+          await mailLogsCollection.doc(user.uid).set(
+            {
+              welcomeSentAt: new Date().toISOString(),
+              ...(result.id ? { welcomeEmailId: result.id } : {})
+            },
+            { merge: true }
+          );
+          alreadyWelcomedUids.add(user.uid);
+          report.sentWelcomeEmails++;
+        } else {
+          report.failedWelcomeEmails++;
+        }
+      } catch (err: unknown) {
+        report.errors++;
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(`[WelcomeService] Error procesando bienvenida para uid ${user.uid.slice(0, 6)}...:`, message);
+      }
+    }
+  } while (pageToken);
 
   return report;
 }

@@ -43,6 +43,23 @@ export interface EmailResult {
   recipient: string;
 }
 
+export function maskEmailForLogs(email: string): string {
+  const clean = (email || '').trim();
+  const atIndex = clean.indexOf('@');
+  if (atIndex <= 0) {
+    return '***';
+  }
+  const local = clean.slice(0, atIndex);
+  const domain = clean.slice(atIndex + 1);
+  if (!domain) {
+    return '***';
+  }
+  if (local.length <= 2) {
+    return `***@${domain}`;
+  }
+  return `${local.slice(0, 2)}***@${domain}`;
+}
+
 export function sanitizeSubjectText(raw: string, maxLength = 100): string {
   return String(raw || '')
     .replace(/[\r\n\t<>]/g, ' ')
@@ -57,11 +74,12 @@ export function sanitizeSubjectText(raw: string, maxLength = 100): string {
 export async function sendWelcomeEmail({ to, name, appUrl }: WelcomeEmailParams): Promise<EmailResult> {
   const resend = getResendClient();
   const effectiveRecipient = resolveRecipient(to);
+  const maskedRecipient = maskEmailForLogs(effectiveRecipient);
 
   if (!resend) {
     const errorMsg = 'RESEND_API_KEY no está configurada en las variables de entorno.';
     if (!process.env.VITEST) {
-      console.warn(`[EmailService] ${errorMsg} (Simulación de envío a ${effectiveRecipient})`);
+      console.warn(`[EmailService] ${errorMsg} (Simulación de envío a ${maskedRecipient})`);
     }
     return { success: false, error: errorMsg, recipient: effectiveRecipient };
   }
@@ -89,7 +107,7 @@ export async function sendWelcomeEmail({ to, name, appUrl }: WelcomeEmailParams)
       return { success: false, error: response.error.message, recipient: effectiveRecipient };
     }
 
-    console.log(`[EmailService] ✅ Correo de bienvenida enviado con éxito a ${effectiveRecipient} (ID: ${response.data?.id})`);
+    console.log(`[EmailService] ✅ Correo de bienvenida enviado con éxito a ${maskedRecipient} (ID: ${response.data?.id})`);
     return { success: true, id: response.data?.id, recipient: effectiveRecipient };
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
@@ -104,11 +122,12 @@ export async function sendWelcomeEmail({ to, name, appUrl }: WelcomeEmailParams)
 export async function sendExamReminderEmail(params: ExamReminderEmailParams): Promise<EmailResult> {
   const resend = getResendClient();
   const effectiveRecipient = resolveRecipient(params.to);
+  const maskedRecipient = maskEmailForLogs(effectiveRecipient);
 
   if (!resend) {
     const errorMsg = 'RESEND_API_KEY no está configurada en las variables de entorno.';
     if (!process.env.VITEST) {
-      console.warn(`[EmailService] ${errorMsg} (Simulación de recordatorio a ${effectiveRecipient})`);
+      console.warn(`[EmailService] ${errorMsg} (Simulación de recordatorio a ${maskedRecipient})`);
     }
     return { success: false, error: errorMsg, recipient: effectiveRecipient };
   }
@@ -140,7 +159,7 @@ export async function sendExamReminderEmail(params: ExamReminderEmailParams): Pr
       return { success: false, error: response.error.message, recipient: effectiveRecipient };
     }
 
-    console.log(`[EmailService] ✅ Recordatorio de examen enviado a ${effectiveRecipient} para ${params.subjectName} (ID: ${response.data?.id})`);
+    console.log(`[EmailService] ✅ Recordatorio de examen enviado a ${maskedRecipient} para ${params.subjectName} (ID: ${response.data?.id})`);
     return { success: true, id: response.data?.id, recipient: effectiveRecipient };
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);

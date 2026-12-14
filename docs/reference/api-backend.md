@@ -253,6 +253,8 @@ Ejecuta la revisión de todas las metas de exámenes finales (`metasExamen`) y e
 
 ### ⏰ Scheduler Automático (Local y Producción)
 - **Entorno Local (Express):** El servidor Express ejecuta en segundo plano un temporizador diario (`startReminderScheduler()`) que dispara la revisión sobre los JSON locales cada 24 horas.
-- **Producción (GitHub Actions + Cloud Firestore):** El workflow diario `.github/workflows/exam-reminders.yml` ejecuta `pnpm --filter tracker-backend reminders:firestore` todos los días a las 09:00 ART (12:00 UTC) y admite ejecución manual (`workflow_dispatch`, con opción `dry_run`). Lee `users/{uid}` desde Cloud Firestore, resuelve el email mediante Firebase Auth Admin SDK, envía los correos con Resend para mesas finales y globalizadores dentro de la ventana de **1 a 7 días** (omitidas las materias ya aprobadas) y marca `notificado7Dias: true` de forma atómica.
+- **Producción (GitHub Actions + Cloud Firestore):** El workflow diario `.github/workflows/exam-reminders.yml` ejecuta `pnpm --filter tracker-backend reminders:firestore` todos los días a las 09:00 ART (12:00 UTC) y admite ejecución manual (`workflow_dispatch`, con opción `dry_run`). Realiza dos tareas en producción:
+  1. **Bienvenidas:** lista los usuarios de Firebase Auth, detecta quienes aún no recibieron bienvenida consultando la colección privada `mail_logs/{uid}` en Firestore, les envía el correo de bienvenida una única vez con Resend y registra `welcomeSentAt` en `mail_logs/{uid}`.
+  2. **Recordatorios:** lee `users/{uid}` desde Cloud Firestore, resuelve el email mediante Firebase Auth Admin SDK, envía los correos con Resend para mesas finales y globalizadores dentro de la ventana de **1 a 7 días** (omitidas las materias ya aprobadas) y marca `notificado7Dias: true` de forma atómica.
 
 
