@@ -222,33 +222,6 @@ export async function checkAuthMe(): Promise<UserAuth | null> {
   return getStoredUser();
 }
 
-export async function sendWelcomeEmailApi(email: string, name?: string): Promise<boolean> {
-  const mailApiUrl = (import.meta.env.VITE_MAIL_API_URL || '').trim();
-  const isProdWithoutMailServer = Boolean(import.meta.env.PROD && !mailApiUrl);
-  if (isProdWithoutMailServer) {
-    return false;
-  }
-
-  const endpoint = mailApiUrl
-    ? `${mailApiUrl.replace(/\/$/, '')}/api/mail/welcome`
-    : '/api/mail/welcome';
-
-  try {
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({ email, name })
-    });
-    if (!res.ok || !isJsonResponse(res)) {
-      return false;
-    }
-    const data = await res.json().catch(() => null);
-    return Boolean(data && typeof data === 'object' && 'success' in data && data.success === true);
-  } catch {
-    return false;
-  }
-}
-
 // --- API PROGRESO Y SANITIZACIÓN (CWE-502 / CWE-79) ---
 
 const VALID_ESTADOS: ReadonlySet<EstadoMateria> = new Set(['pendiente', 'regular', 'aprobada']);

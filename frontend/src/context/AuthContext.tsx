@@ -9,7 +9,6 @@ import {
   registerApi,
   syncUserProgressOnAuthWithConflict,
   resolveSyncConflict,
-  sendWelcomeEmailApi,
   setSyncConflictPending
 } from '../services/api';
 import {
@@ -104,19 +103,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode; onUserChanged?:
   const completeAuth = useCallback((authUser: UserAuth, options?: { localOnly?: boolean }) => {
     setUser(authUser);
     setIsAuthModalOpen(false);
-
-    // Enviar correo de bienvenida en el primer inicio de sesión o registro (si hay backend de correos activo)
-    if (authUser.email && authUser.email.includes('@')) {
-      const welcomeKey = `utn_welcome_sent_${authUser.id}`;
-      if (!localStorage.getItem(welcomeKey)) {
-        sendWelcomeEmailApi(authUser.email).then(success => {
-          if (success) {
-            localStorage.setItem(welcomeKey, 'true');
-          }
-        }).catch(() => {});
-      }
-    }
-
     if (onUserChanged) onUserChanged(options?.localOnly);
   }, [onUserChanged]);
 

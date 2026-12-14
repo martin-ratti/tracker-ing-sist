@@ -7,7 +7,6 @@ import {
   loginApi,
   registerApi,
   checkAuthMe,
-  sendWelcomeEmailApi,
   fetchProgress,
   persistProgress,
   clearProgress,
@@ -113,28 +112,6 @@ describe('Frontend API & Storage Service (api.ts)', () => {
 
       const user = await checkAuthMe();
       expect(user?.email).toBe('fallback@utn.edu.ar');
-    });
-
-    it('sendWelcomeEmailApi: debe retornar false si el servidor devuelve text/html del fallback SPA en vez de application/json', async () => {
-      globalThis.fetch = vi.fn().mockResolvedValue({
-        ok: true,
-        headers: { get: () => 'text/html; charset=utf-8' },
-        json: () => Promise.reject(new Error('Invalid JSON'))
-      });
-
-      const ok = await sendWelcomeEmailApi('alumno@utn.edu.ar', 'Martín');
-      expect(ok).toBe(false);
-    });
-
-    it('sendWelcomeEmailApi: debe retornar true solo si devuelve JSON con success: true', async () => {
-      globalThis.fetch = vi.fn().mockResolvedValue({
-        ok: true,
-        headers: { get: () => 'application/json' },
-        json: () => Promise.resolve({ success: true })
-      });
-
-      const ok = await sendWelcomeEmailApi('alumno@utn.edu.ar', 'Martín');
-      expect(ok).toBe(true);
     });
   });
 

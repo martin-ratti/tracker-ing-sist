@@ -96,7 +96,6 @@ vi.mock('../services/firebase', () => ({
   getCurrentFirebaseUid: vi.fn(() => null),
   auth: null,
   db: null,
-  analytics: null,
   googleProvider: null,
 }));
 
