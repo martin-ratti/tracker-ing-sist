@@ -34,6 +34,7 @@ Recetas directas para resolver tareas y problemáticas específicas de desarroll
 - [Cómo actualizar el calendario académico y turnos de examen](./how-to/actualizar-calendario-academico.md): Configurar turnos oficiales de examen, feriados fijos/móviles y reglas de inscripción de Sysacad.
 - [Cómo ejecutar y escribir tests (Unitarios, Integración y E2E)](./how-to/testing-y-calidad.md): Ejecución y desarrollo de pruebas con Vitest, React Testing Library, Supertest y Playwright, junto al control de calidad con Oxlint.
 - [Cómo compilar y desplegar en producción (Firebase Hosting)](./how-to/despliegue-en-produccion.md): Pipeline de compilación TypeScript + Vite (Rolldown) y despliegue a Firebase Hosting.
+- [Cómo configurar un dominio propio en Resend para producción](./how-to/configurar-resend-dominio.md): Verificación DNS de dominio propio, configuración del secret `RESEND_FROM` en GitHub Actions y prueba del workflow de bienvenidas y recordatorios.
 
 ### 3. 📖 Referencia Técnica (Information-oriented)
 Especificaciones formales, diccionarios de tipos, endpoints y descripciones exhaustivas de la maquinaria.
