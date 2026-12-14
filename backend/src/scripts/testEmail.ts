@@ -56,6 +56,29 @@ async function main() {
     console.error(`❌ Falló el envío de recordatorio: ${reminderRes.error}\n`);
   }
 
+  // Esperar 1 segundo entre envíos para respetar rate limits de Resend en cuenta nueva
+  await new Promise(r => setTimeout(r, 1200));
+
+  // 3. Probar Recordatorio de Globalizador (3 días antes)
+  console.log('3️⃣ Enviando correo de recordatorio de globalizador (3 días antes)...');
+  const globalizadorRes = await sendExamReminderEmail({
+    to: targetEmail,
+    studentName: 'Martín',
+    subjectName: 'Análisis Numérico',
+    examDate: 'Jueves 17 de Diciembre de 2026',
+    turnoNombre: 'Evaluación Globalizadora',
+    diasFaltantes: 3,
+    tipo: 'globalizador',
+    comentario: 'Repasar interpolación polinomial e integración numérica',
+    appUrl: 'https://utn-sistemas-frro.web.app'
+  });
+
+  if (globalizadorRes.success) {
+    console.log(`✅ Mail de globalizador enviado exitosamente. ID: ${globalizadorRes.id}\n`);
+  } else {
+    console.error(`❌ Falló el envío de globalizador: ${globalizadorRes.error}\n`);
+  }
+
   console.log('====================================================');
   console.log('🏁 Proceso finalizado. Por favor revisá tu casilla en:');
   console.log(`👉 ${targetEmail} (incluyendo la carpeta de Spam/Promociones si es la primera vez)`);

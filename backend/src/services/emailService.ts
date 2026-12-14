@@ -20,7 +20,7 @@ export function getResendClient(): Resend | null {
 }
 
 export function getFromEmail(): string {
-  return process.env.RESEND_FROM || 'Tracker UTN Sistemas <onboarding@resend.dev>';
+  return process.env.RESEND_FROM?.trim() || 'Tracker UTN Sistemas <onboarding@resend.dev>';
 }
 
 /**
@@ -119,7 +119,13 @@ export async function sendExamReminderEmail(params: ExamReminderEmailParams): Pr
     const html = renderExamReminderEmailHtml({ ...params, subjectName: safeSubjectName, to: effectiveRecipient });
     const text = renderExamReminderEmailText({ ...params, subjectName: safeSubjectName, to: effectiveRecipient });
 
-    const subject = `⏰ Faltan ${params.diasFaltantes ?? 7} días: Recordá anotarte al examen de ${safeSubjectName}`;
+    const days = typeof params.diasFaltantes === 'number' && Number.isFinite(params.diasFaltantes)
+      ? Math.round(params.diasFaltantes)
+      : 7;
+    const daysLabel = days === 1 ? 'Falta 1 día' : `Faltan ${days} días`;
+    const subject = params.tipo === 'globalizador'
+      ? `⏰ ${daysLabel}: Recordatorio de Globalizador de ${safeSubjectName}`
+      : `⏰ ${daysLabel}: Recordá anotarte al examen de ${safeSubjectName}`;
 
     const response = await resend.emails.send({
       from,

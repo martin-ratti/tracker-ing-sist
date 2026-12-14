@@ -1,15 +1,23 @@
 import { escapeHtml, sanitizeEmailUrl } from './welcomeEmail.js';
 
+export type ExamReminderTipo = 'final' | 'globalizador';
+
 export interface ExamReminderEmailParams {
   to: string;
   studentName?: string;
   subjectName: string;
   examDate: string;
-  turnoNombre: string;
+  turnoNombre?: string;
   llamado?: number;
   diasFaltantes?: number;
+  tipo?: ExamReminderTipo;
+  comentario?: string;
   sysacadUrl?: string;
   appUrl?: string;
+}
+
+function formatDaysLabel(days: number): string {
+  return days === 1 ? 'Falta 1 día' : `Faltan ${days} días`;
 }
 
 export function renderExamReminderEmailHtml({
@@ -19,25 +27,106 @@ export function renderExamReminderEmailHtml({
   turnoNombre,
   llamado,
   diasFaltantes = 7,
+  tipo = 'final',
+  comentario,
   sysacadUrl = 'https://alumnos.frro.utn.edu.ar/loginAlumno.asp?refrescar',
   appUrl = 'https://utn-sistemas-frro.web.app'
 }: ExamReminderEmailParams): string {
+  const isGlobalizador = tipo === 'globalizador';
   const rawName = studentName?.trim() ? studentName.trim().slice(0, 100) : 'Estudiante';
   const displayName = escapeHtml(rawName);
   const safeSubject = escapeHtml((subjectName || '').slice(0, 150));
   const safeExamDate = escapeHtml((examDate || '').slice(0, 100));
-  const safeTurno = escapeHtml((turnoNombre || '').slice(0, 120));
+  const defaultTurno = isGlobalizador ? 'Evaluación Globalizadora' : 'Mesa de Examen Oficial';
+  const safeTurno = escapeHtml((turnoNombre?.trim() || defaultTurno).slice(0, 120));
   const safeDays = typeof diasFaltantes === 'number' && Number.isFinite(diasFaltantes) ? Math.round(diasFaltantes) : 7;
+  const daysLabel = formatDaysLabel(safeDays);
+  const safeComentario = comentario?.trim() ? escapeHtml(comentario.trim().slice(0, 300)) : '';
   const llamadoStr = llamado && Number.isFinite(Number(llamado)) ? `Llamado ${Math.round(Number(llamado))}` : 'Mesa regular';
   const safeSysacadUrl = sanitizeEmailUrl(sysacadUrl, 'https://alumnos.frro.utn.edu.ar/loginAlumno.asp?refrescar');
   const safeAppUrl = sanitizeEmailUrl(appUrl, 'https://utn-sistemas-frro.web.app');
+
+  const headerBg = isGlobalizador
+    ? 'linear-gradient(135deg, #4338ca 0%, #4f46e5 50%, #7c3aed 100%)'
+    : 'linear-gradient(135deg, #b45309 0%, #d97706 50%, #ea580c 100%)';
+  const badgeColor = isGlobalizador ? '#e0e7ff' : '#fef3c7';
+  const headerSubColor = isGlobalizador ? '#c7d2fe' : '#fde68a';
+  const cardBorderColor = isGlobalizador ? '#6366f1' : '#f59e0b';
+  const warningBgColor = isGlobalizador ? 'rgba(99, 102, 241, 0.12)' : 'rgba(245, 158, 11, 0.1)';
+  const warningBorderColor = isGlobalizador ? '#6366f1' : '#f59e0b';
+  const warningTitleColor = isGlobalizador ? '#a5b4fc' : '#fbbf24';
+  const ctaBg = isGlobalizador
+    ? 'linear-gradient(135deg, #4f46e5 0%, #4338ca 100%)'
+    : 'linear-gradient(135deg, #d97706 0%, #b45309 100%)';
+  const ctaShadow = isGlobalizador
+    ? '0 4px 14px 0 rgba(79, 70, 229, 0.4)'
+    : '0 4px 14px 0 rgba(217, 119, 6, 0.4)';
+
+  const badgeText = isGlobalizador
+    ? `⏰ Recordatorio de Globalizador · ${daysLabel}`
+    : `⏰ Recordatorio de Mesa · ${daysLabel}`;
+  const headlineText = isGlobalizador
+    ? '¡Se acerca tu examen globalizador!'
+    : '¡Hora de anotarse a la mesa!';
+  const leadHtml = isGlobalizador
+    ? `Tenés agendado un examen globalizador próximo. Te enviamos este aviso con anticipación (${daysLabel.toLowerCase()}) para que llegues con todo listo.`
+    : `Tenés asignada una meta de examen para rendir en el próximo turno. Te enviamos este aviso con anticipación (${daysLabel.toLowerCase()}) para que tengas tiempo suficiente de anotarte formalmente en Sysacad.`;
+
+  const dateLabel = isGlobalizador ? 'Fecha del Globalizador' : 'Fecha del Examen';
+  const detailRightLabel = isGlobalizador ? 'Instancia' : 'Turno / Mesa';
+  const detailRightValue = isGlobalizador ? safeTurno : `${safeTurno} (${llamadoStr})`;
+
+  const commentBlockHtml = safeComentario
+    ? `<div class="comment-box">
+            <div class="comment-label">Tu nota personal</div>
+            <div class="comment-text">${safeComentario}</div>
+          </div>`
+    : '';
+
+  const infoBoxHtml = isGlobalizador
+    ? `<div class="warning-box">
+          <div class="warning-title">📌 Recordatorio para tu globalizador</div>
+          <p class="warning-desc">
+            Verificá en el Campus Virtual o con la cátedra el horario, aula, modalidad y los temas evaluados antes de presentarte.
+          </p>
+        </div>`
+    : `<div class="warning-box">
+          <div class="warning-title">⚠️ Importante sobre los plazos de Sysacad</div>
+          <p class="warning-desc">
+            La inscripción a exámenes finales suele cerrar <strong>48 a 72 horas hábiles</strong> 
+            antes de la fecha del examen. ¡No esperes a último momento para inscribirte!
+          </p>
+        </div>`;
+
+  const checklistItemsHtml = isGlobalizador
+    ? `<div class="checklist-item">✅ <strong>Confirmá horario y aula:</strong> Revisá los avisos de la cátedra en el Campus Virtual.</div>
+          <div class="checklist-item">✅ <strong>Repasá trabajos y temas clave:</strong> Asegurate de llevar los trabajos prácticos o material permitido.</div>
+          <div class="checklist-item">✅ <strong>Documentación:</strong> Recordá llevar DNI físico o Libreta Universitaria el día de la evaluación.</div>`
+    : `<div class="checklist-item">✅ <strong>Inscribite en Sysacad:</strong> Verificá que el trámite quede confirmado y guardá el comprobante.</div>
+          <div class="checklist-item">✅ <strong>Revisá las correlativas:</strong> Asegurate de tener firmada la regularidad y aprobadas las correlativas de final.</div>
+          <div class="checklist-item">✅ <strong>Documentación:</strong> Recordá llevar DNI físico o Libreta Universitaria el día del examen.</div>`;
+
+  const ctaHtml = isGlobalizador
+    ? `<a href="${safeAppUrl}" target="_blank" class="cta-button">
+            Ver mis Metas en el Tracker →
+          </a>`
+    : `<a href="${safeSysacadUrl}" target="_blank" class="cta-button">
+            Ir a Sysacad UTN Rosario →
+          </a>
+          <a href="${safeAppUrl}" target="_blank" class="secondary-button">
+            Ver mis Metas en el Tracker
+          </a>`;
+
+  const docTitle = isGlobalizador
+    ? `Recordatorio de Globalizador: ${safeSubject}`
+    : `Recordatorio de Examen Final: ${safeSubject}`;
 
   return `<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Recordatorio de Examen Final: ${safeSubject}</title>
+  <title>${docTitle}</title>
   <style>
     body {
       margin: 0;
@@ -63,7 +152,7 @@ export function renderExamReminderEmailHtml({
       box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.4);
     }
     .header {
-      background: linear-gradient(135deg, #b45309 0%, #d97706 50%, #ea580c 100%);
+      background: ${headerBg};
       padding: 36px 32px 28px;
       text-align: center;
       border-bottom: 1px solid rgba(255, 255, 255, 0.1);
@@ -78,7 +167,7 @@ export function renderExamReminderEmailHtml({
       font-weight: 700;
       letter-spacing: 0.05em;
       text-transform: uppercase;
-      color: #fef3c7;
+      color: ${badgeColor};
       margin-bottom: 12px;
     }
     .header h1 {
@@ -91,7 +180,7 @@ export function renderExamReminderEmailHtml({
     .header p {
       margin: 0;
       font-size: 14px;
-      color: #fde68a;
+      color: ${headerSubColor};
     }
     .content {
       padding: 32px;
@@ -110,7 +199,7 @@ export function renderExamReminderEmailHtml({
     }
     .highlight-card {
       background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
-      border: 2px solid #f59e0b;
+      border: 2px solid ${cardBorderColor};
       border-radius: 12px;
       padding: 24px;
       margin-bottom: 24px;
@@ -147,9 +236,27 @@ export function renderExamReminderEmailHtml({
       font-weight: 700;
       color: #38bdf8;
     }
+    .comment-box {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid #334155;
+      text-align: left;
+    }
+    .comment-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #94a3b8;
+      margin-bottom: 4px;
+    }
+    .comment-text {
+      font-size: 13px;
+      line-height: 1.5;
+      color: #e2e8f0;
+    }
     .warning-box {
-      background-color: rgba(245, 158, 11, 0.1);
-      border-left: 4px solid #f59e0b;
+      background-color: ${warningBgColor};
+      border-left: 4px solid ${warningBorderColor};
       padding: 16px;
       border-radius: 0 8px 8px 0;
       margin-bottom: 24px;
@@ -157,7 +264,7 @@ export function renderExamReminderEmailHtml({
     .warning-title {
       font-size: 14px;
       font-weight: 700;
-      color: #fbbf24;
+      color: ${warningTitleColor};
       margin-bottom: 6px;
       display: flex;
       align-items: center;
@@ -200,14 +307,14 @@ export function renderExamReminderEmailHtml({
     }
     .cta-button {
       display: inline-block;
-      background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+      background: ${ctaBg};
       color: #ffffff !important;
       text-decoration: none;
       font-size: 15px;
       font-weight: 600;
       padding: 14px 32px;
       border-radius: 10px;
-      box-shadow: 0 4px 14px 0 rgba(217, 119, 6, 0.4);
+      box-shadow: ${ctaShadow};
       margin-right: 8px;
       margin-bottom: 8px;
     }
@@ -243,8 +350,8 @@ export function renderExamReminderEmailHtml({
     <div class="container">
       <!-- HEADER -->
       <div class="header">
-        <div class="badge">⏰ Recordatorio de Mesa · Faltan ${safeDays} días</div>
-        <h1>¡Hora de anotarse a la mesa!</h1>
+        <div class="badge">${badgeText}</div>
+        <h1>${headlineText}</h1>
         <p>${safeSubject}</p>
       </div>
 
@@ -252,9 +359,7 @@ export function renderExamReminderEmailHtml({
       <div class="content">
         <p class="greeting">¡Hola, <strong>${displayName}</strong>!</p>
         <p class="lead">
-          Tenés asignada una meta de examen para rendir en el próximo turno. 
-          Te enviamos este aviso <strong>7 días antes</strong> para que tengas tiempo suficiente 
-          de anotarte formalmente en Sysacad.
+          ${leadHtml}
         </p>
 
         <!-- HIGHLIGHT CARD -->
@@ -262,48 +367,36 @@ export function renderExamReminderEmailHtml({
           <div class="highlight-subject">📘 ${safeSubject}</div>
           <div class="details-grid">
             <div class="detail-col">
-              <div class="detail-label">Fecha del Examen</div>
+              <div class="detail-label">${dateLabel}</div>
               <div class="detail-value">${safeExamDate}</div>
             </div>
             <div class="detail-col">
-              <div class="detail-label">Turno / Mesa</div>
-              <div class="detail-value">${safeTurno} (${llamadoStr})</div>
+              <div class="detail-label">${detailRightLabel}</div>
+              <div class="detail-value">${detailRightValue}</div>
             </div>
           </div>
+          ${commentBlockHtml}
         </div>
 
         <!-- WARNING BOX -->
-        <div class="warning-box">
-          <div class="warning-title">⚠️ Importante sobre los plazos de Sysacad</div>
-          <p class="warning-desc">
-            La inscripción a exámenes finales suele cerrar <strong>48 a 72 horas hábiles</strong> 
-            antes de la fecha del examen. ¡No esperes a último momento para inscribirte!
-          </p>
-        </div>
+        ${infoBoxHtml}
 
         <!-- CHECKLIST -->
         <div class="checklist-card">
           <div class="checklist-title">Checklist antes de rendir</div>
-          <div class="checklist-item">✅ <strong>Inscribite en Sysacad:</strong> Verificá que el trámite quede confirmado y guardá el comprobante.</div>
-          <div class="checklist-item">✅ <strong>Revisá las correlativas:</strong> Asegurate de tener firmada la regularidad y aprobadas las correlativas de final.</div>
-          <div class="checklist-item">✅ <strong>Documentación:</strong> Recordá llevar DNI físico o Libreta Universitaria el día del examen.</div>
+          ${checklistItemsHtml}
         </div>
 
         <!-- CTA -->
         <div class="cta-container">
-          <a href="${safeSysacadUrl}" target="_blank" class="cta-button">
-            Ir a Sysacad UTN Rosario →
-          </a>
-          <a href="${safeAppUrl}" target="_blank" class="secondary-button">
-            Ver mis Metas en el Tracker
-          </a>
+          ${ctaHtml}
         </div>
       </div>
 
       <!-- FOOTER -->
       <div class="footer">
         <p>
-          Recibiste este recordatorio porque configuraste una meta de examen en 
+          Recibiste este recordatorio porque configuraste una meta de ${isGlobalizador ? 'globalizador' : 'examen'} en 
           <a href="${safeAppUrl}">Tracker UTN Sistemas (Plan 2023)</a>.
         </p>
         <p>
@@ -323,20 +416,54 @@ export function renderExamReminderEmailText({
   turnoNombre,
   llamado,
   diasFaltantes = 7,
+  tipo = 'final',
+  comentario,
   sysacadUrl = 'https://alumnos.frro.utn.edu.ar/loginAlumno.asp?refrescar',
   appUrl = 'https://utn-sistemas-frro.web.app'
 }: ExamReminderEmailParams): string {
+  const isGlobalizador = tipo === 'globalizador';
   const displayName = studentName?.trim() ? studentName.trim() : 'Estudiante';
+  const safeDays = typeof diasFaltantes === 'number' && Number.isFinite(diasFaltantes) ? Math.round(diasFaltantes) : 7;
+  const daysLabel = formatDaysLabel(safeDays);
+  const safeComentario = comentario?.trim() ? comentario.trim().slice(0, 300) : '';
+  const commentLine = safeComentario ? `\n- Nota personal: ${safeComentario}` : '';
+
+  if (isGlobalizador) {
+    const instancia = turnoNombre?.trim() || 'Evaluación Globalizadora';
+    return `¡Hola, ${displayName}!
+
+⏰ RECORDATORIO DE GLOBALIZADOR (${daysLabel})
+
+Tenés agendado un examen globalizador:
+- Materia: ${subjectName}
+- Fecha del globalizador: ${examDate}
+- Instancia: ${instancia}${commentLine}
+
+📌 RECORDATORIO:
+Verificá en el Campus Virtual o con la cátedra el horario, aula, modalidad y temas evaluados.
+
+Revisá tus metas en el Tracker: ${appUrl}
+
+Checklist para el globalizador:
+- Horario y aula confirmados con la cátedra.
+- Trabajos prácticos y temas integradores repasados.
+- DNI físico o Libreta Universitaria.
+
+¡Muchos éxitos!
+Tracker UTN Sistemas · UTN FRRo`;
+  }
+
   const llamadoStr = llamado ? `Llamado ${llamado}` : 'Mesa regular';
+  const turno = turnoNombre?.trim() || 'Mesa de Examen Oficial';
 
   return `¡Hola, ${displayName}!
 
-⏰ RECORDATORIO DE EXAMEN FINAL (Faltan ${diasFaltantes} días)
+⏰ RECORDATORIO DE EXAMEN FINAL (${daysLabel})
 
 Tenés asignada una meta para rendir:
 - Materia: ${subjectName}
 - Fecha del examen: ${examDate}
-- Turno: ${turnoNombre} (${llamadoStr})
+- Turno: ${turno} (${llamadoStr})${commentLine}
 
 ⚠️ IMPORTANTE:
 La inscripción en Sysacad cierra 48 a 72 horas hábiles antes de la mesa. Inscribite con anticipación para no quedar fuera de las actas de examen.

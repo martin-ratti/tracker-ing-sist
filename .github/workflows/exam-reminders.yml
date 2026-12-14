@@ -1,0 +1,52 @@
+name: Exam Reminders
+
+on:
+  schedule:
+    # Todos los días a las 12:00 UTC (09:00 hora Argentina)
+    - cron: '0 12 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Simular ejecución sin enviar correos ni actualizar Firestore'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: exam-reminders
+  cancel-in-progress: false
+
+jobs:
+  send-reminders:
+    name: Enviar recordatorios de finales y globalizadores
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Instalar dependencias del monorepo
+        run: pnpm install --frozen-lockfile
+
+      - name: Compilar tipos compartidos (@tracker/types)
+        run: pnpm --filter @tracker/types build
+
+      - name: Ejecutar revisión y envío de recordatorios en Firestore
+        run: pnpm --filter tracker-backend reminders:firestore
+        env:
+          TZ: 'America/Argentina/Buenos_Aires'
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TRACKER_ISI_UTN_6F213 }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_FROM: ${{ secrets.RESEND_FROM }}
+          EMAIL_OVERRIDE_TO: ${{ secrets.EMAIL_OVERRIDE_TO }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}

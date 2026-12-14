@@ -28,6 +28,11 @@ describe('Email Service & Templates', () => {
       expect(getFromEmail()).toContain('onboarding@resend.dev');
     });
 
+    it('debe usar el remitente por defecto si RESEND_FROM solo contiene espacios', () => {
+      process.env.RESEND_FROM = '   ';
+      expect(getFromEmail()).toContain('onboarding@resend.dev');
+    });
+
     it('debe respetar RESEND_FROM si está configurado', () => {
       process.env.RESEND_FROM = 'Tracker <hola@midominio.com>';
       expect(getFromEmail()).toBe('Tracker <hola@midominio.com>');
@@ -110,6 +115,60 @@ describe('Email Service & Templates', () => {
 
       expect(text).toContain('RECORDATORIO DE EXAMEN FINAL');
       expect(text).toContain('Sistemas Operativos');
+    });
+
+    it('usa singular "Falta 1 día" y plural "Faltan 3 días" dinámicamente', () => {
+      const htmlOneDay = renderExamReminderEmailHtml({
+        to: 'martin@ejemplo.com',
+        subjectName: 'Análisis Numérico',
+        examDate: 'Viernes 18 de Diciembre de 2026',
+        diasFaltantes: 1
+      });
+      expect(htmlOneDay).toContain('Falta 1 día');
+      expect(htmlOneDay).not.toContain('Falta 1 días');
+      expect(htmlOneDay).not.toContain('este aviso <strong>7 días antes</strong>');
+
+      const htmlThreeDays = renderExamReminderEmailHtml({
+        to: 'martin@ejemplo.com',
+        subjectName: 'Análisis Numérico',
+        examDate: 'Viernes 18 de Diciembre de 2026',
+        diasFaltantes: 3
+      });
+      expect(htmlThreeDays).toContain('Faltan 3 días');
+    });
+
+    it('renderiza plantilla de globalizador HTML y texto sin Sysacad y escapando XSS en comentario', () => {
+      const html = renderExamReminderEmailHtml({
+        to: 'martin@ejemplo.com',
+        studentName: 'Martín',
+        subjectName: 'Análisis Numérico',
+        examDate: 'Jueves 17 de Diciembre de 2026',
+        diasFaltantes: 3,
+        tipo: 'globalizador',
+        comentario: 'Repasar <script>alert(1)</script> unidad 4'
+      });
+
+      expect(html).toContain('Recordatorio de Globalizador');
+      expect(html).toContain('Faltan 3 días');
+      expect(html).toContain('¡Se acerca tu examen globalizador!');
+      expect(html).not.toContain('Ir a Sysacad UTN Rosario');
+      expect(html).not.toContain('<script>alert(1)</script>');
+      expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+
+      const text = renderExamReminderEmailText({
+        to: 'martin@ejemplo.com',
+        studentName: 'Martín',
+        subjectName: 'Análisis Numérico',
+        examDate: 'Jueves 17 de Diciembre de 2026',
+        diasFaltantes: 1,
+        tipo: 'globalizador',
+        comentario: 'Llevar calculadora'
+      });
+
+      expect(text).toContain('RECORDATORIO DE GLOBALIZADOR (Falta 1 día)');
+      expect(text).toContain('Evaluación Globalizadora');
+      expect(text).toContain('Llevar calculadora');
+      expect(text).not.toContain('Sysacad');
     });
   });
 

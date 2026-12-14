@@ -235,32 +235,24 @@ Envía el correo de bienvenida formateado e institucional con resumen de funcion
 ---
 
 ### `POST /api/mail/check-reminders`
-Ejecuta la revisión de todas las metas de exámenes guardadas (`metasExamen`) y despacha alertas a los alumnos cuyas mesas se rinden en **7 días**. Incluye el enlace directo a Sysacad Alumnos (`https://alumnos.frro.utn.edu.ar/loginAlumno.asp?refrescar`).
+Ejecuta la revisión de todas las metas de exámenes finales (`metasExamen`) y evaluaciones globalizadoras (`metasGlobalizador`) guardadas localmente y despacha alertas a los alumnos cuyas fechas estén entre **1 y 7 días** antes de rendir. Para mesas finales incluye el enlace directo a Sysacad Alumnos (`https://alumnos.frro.utn.edu.ar/loginAlumno.asp?refrescar`).
 
-- **Autenticación:** Requerida (`Bearer <TOKEN>`).
+- **Autenticación:** Requerida (`x-cron-secret: <CRON_SECRET>` o `Bearer <CRON_SECRET>`).
 - **Respuesta Exitosa (200 OK):**
 ```json
 {
   "success": true,
   "report": {
     "checkedUsers": 12,
-    "sentReminders": 2,
-    "details": [
-      {
-        "userId": "usr_123",
-        "email": "alumno@frro.utn.edu.ar",
-        "materiaNombre": "Sistemas Operativos",
-        "fechaExamen": "Martes 24 de Noviembre de 2026",
-        "diasFaltantes": 7
-      }
-    ]
+    "sentReminders": 2
   }
 }
 ```
 
 ---
 
-### ⏰ Scheduler Automático
-El servidor Express ejecuta en segundo plano un temporizador diario (`startReminderScheduler()`) que dispara automáticamente la revisión de metas cada 24 horas sin requerir invocaciones manuales.
+### ⏰ Scheduler Automático (Local y Producción)
+- **Entorno Local (Express):** El servidor Express ejecuta en segundo plano un temporizador diario (`startReminderScheduler()`) que dispara la revisión sobre los JSON locales cada 24 horas.
+- **Producción (GitHub Actions + Cloud Firestore):** El workflow diario `.github/workflows/exam-reminders.yml` ejecuta `pnpm --filter tracker-backend reminders:firestore` todos los días a las 09:00 ART (12:00 UTC) y admite ejecución manual (`workflow_dispatch`, con opción `dry_run`). Lee `users/{uid}` desde Cloud Firestore, resuelve el email mediante Firebase Auth Admin SDK, envía los correos con Resend para mesas finales y globalizadores dentro de la ventana de **1 a 7 días** (omitidas las materias ya aprobadas) y marca `notificado7Dias: true` de forma atómica.
 
 
