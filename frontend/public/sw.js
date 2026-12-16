@@ -5,9 +5,10 @@ const CORE_PRECACHE_URLS = [
   '/index.html',
   '/site.webmanifest',
   '/favicon.svg',
+  '/favicon.ico',
   '/apple-touch-icon.png',
-  '/pwa-192x192.png',
-  '/pwa-512x512.png',
+  '/pwa-192x192.webp',
+  '/pwa-512x512.webp',
   '/og-image.png'
 ];
 
@@ -70,7 +71,7 @@ self.addEventListener('fetch', (event) => {
   // Assets estáticos (JS, CSS, imágenes, SVGs): Cache-first con actualización en red
   if (
     url.pathname.startsWith('/assets/') ||
-    /\.(js|css|png|svg|ico|webmanifest|woff2?)$/i.test(url.pathname)
+    /\.(js|css|png|webp|svg|ico|webmanifest|woff2?)$/i.test(url.pathname)
   ) {
     event.respondWith(
       caches.match(request).then((cached) => {

@@ -85,11 +85,19 @@ export const Header: React.FC<HeaderProps> = ({ onOpenTitles, onOpenHelp }) => {
         {/* Identidad y Título */}
         <div className="flex items-center justify-between w-full md:w-auto gap-2 sm:gap-4 min-w-0">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <div 
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center text-black font-extrabold font-syne text-xs sm:text-base tracking-wider shadow-md shrink-0"
-              style={{ backgroundColor: 'var(--color-primary)', boxShadow: '0 0 12px var(--color-primary-glow)' }}
+            <div
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl overflow-hidden border shrink-0 bg-[#090e17] flex items-center justify-center shadow-md"
+              style={{ borderColor: 'var(--color-primary-border)', boxShadow: '0 0 12px var(--color-primary-glow)' }}
             >
-              ISI
+              <img
+                src="/pwa-192x192.webp"
+                alt="Logo Tracker UTN Sistemas"
+                width={36}
+                height={36}
+                decoding="async"
+                fetchPriority="high"
+                className="w-full h-full object-cover scale-105"
+              />
             </div>
             <div className="min-w-0 flex flex-col justify-center">
               <h1 className="font-syne font-extrabold text-[13px] sm:text-base md:text-lg text-(--text-body) tracking-tight sm:tracking-wide truncate">

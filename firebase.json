@@ -62,7 +62,7 @@
           ]
         },
         {
-          "source": "/(favicon.svg|og-image.png|apple-touch-icon.png|pwa-192x192.png|pwa-512x512.png|site.webmanifest|robots.txt|sitemap.xml)",
+          "source": "/(favicon.svg|favicon.ico|og-image.png|apple-touch-icon.png|pwa-192x192.webp|pwa-512x512.webp|site.webmanifest|robots.txt|sitemap.xml)",
           "headers": [
             {
               "key": "Cache-Control",
@@ -150,7 +150,7 @@
           ]
         },
         {
-          "source": "/(favicon.svg|og-image.png|apple-touch-icon.png|pwa-192x192.png|pwa-512x512.png|site.webmanifest|robots.txt|sitemap.xml)",
+          "source": "/(favicon.svg|favicon.ico|og-image.png|apple-touch-icon.png|pwa-192x192.webp|pwa-512x512.webp|site.webmanifest|robots.txt|sitemap.xml)",
           "headers": [
             {
               "key": "Cache-Control",
@@ -238,7 +238,7 @@
           ]
         },
         {
-          "source": "/(favicon.svg|og-image.png|apple-touch-icon.png|pwa-192x192.png|pwa-512x512.png|site.webmanifest|robots.txt|sitemap.xml)",
+          "source": "/(favicon.svg|favicon.ico|og-image.png|apple-touch-icon.png|pwa-192x192.webp|pwa-512x512.webp|site.webmanifest|robots.txt|sitemap.xml)",
           "headers": [
             {
               "key": "Cache-Control",
